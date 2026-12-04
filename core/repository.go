@@ -437,6 +437,19 @@ func (c *Core) RecoverRepository(id, sourceID string) error {
 	return c.commit(r)
 }
 
+func (c *Core) repositoryDiff(r *Review, path string, problems []RepositoryProblem) string {
+	if _, drifted := c.drift[path]; r.Completeness == nil || drifted || len(problems) > 0 {
+		return ""
+	}
+	status := r.Completeness.Diff[path]
+	if status == "unchanged" && slices.ContainsFunc(r.Completeness.Problems, func(p RepositoryProblem) bool {
+		return p.Path == ""
+	}) {
+		return ""
+	}
+	return status
+}
+
 func (c *Core) pathProblems(r *Review, path string) []RepositoryProblem {
 	var out []RepositoryProblem
 	if r.Completeness != nil {

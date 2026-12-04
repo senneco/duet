@@ -9,7 +9,7 @@ import { esc, fileKind, splitLines } from './util.js';
 import { langOf } from './syntax.js';
 import { dict, defaultLang, fmtDate } from './i18n.js';
 import { loadLook, next, optionByKey, isOption, paint, LOOK_CLASSES, panelHTML } from './look.js';
-import { commonDir, buildTree, flatten, fileOrder, isAccepted, counts } from './tree.js';
+import { commonDir, buildTree, flatten, fileOrder, isAccepted, needsAcceptance, counts } from './tree.js';
 import { renderCode, renderDoc, renderDocPlain, renderLines } from './view.js';
 import { target, commentOrder, oldToNew } from './anchors.js';
 import { editLinesHTML, editSelection, lineOf, indentUnit } from './edit.js';
@@ -202,7 +202,7 @@ function repositoryDiffText(f) {
   switch (f.repositoryDiff) {
     case 'added': return ru ? 'В итоговом diff · новый файл' : 'In final diff · new file';
     case 'changed': return ru ? 'В итоговом diff' : 'In final diff';
-    case 'unchanged': return ru ? 'Вне итогового diff' : 'Outside final diff';
+    case 'unchanged': return ru ? 'Совпадает с текущим коммитом' : 'Matches the current commit';
     default: return '';
   }
 }
@@ -506,7 +506,7 @@ function renderTree() {
   }
   for (const r of rows) {
     if (r.outside) {
-      const label = S.lang === 'ru' ? 'Вне итогового diff' : 'Outside final diff';
+      const label = S.lang === 'ru' ? 'Без изменений к коммиту' : 'No changes to commit';
       h += `<button class="tr dir diff-group" data-outside aria-expanded="${S.outsideExpanded}"><span class="pad"></span><span class="ic">${S.outsideExpanded ? '▾' : '▸'}</span><span class="nm">${label} · ${outsideCount}</span></button>`;
       continue;
     }
@@ -556,7 +556,7 @@ function renderWinbar() {
   const slash = rel.lastIndexOf('/');
   const acc = isAccepted(f)
     ? `<span class="kb done">✓ ${t.accepted}</span>`
-    : f.state === 'moved' || f.problemOnly ? '' : `<button class="kb" data-act="accept">${t.accept} <kbd>␣a</kbd></button>`;
+    : !needsAcceptance(f) ? '' : `<button class="kb" data-act="accept">${t.accept} <kbd>␣a</kbd></button>`;
   const cm = canComment() ? `<button class="kb" data-act="comment">${t.menuComment} <kbd>␣c</kbd></button>` : '';
   const diff = repositoryDiffText(f);
   const diffLabel = diff ? `<span class="st repository-diff">${diff}</span>` : '';
@@ -764,7 +764,7 @@ function renderOverlays() {
 <div><div class="grp">${t.menuFile}</div>${it('c', t.menuComment, t.menuCommentNow, !canComment())}</div></div></div>`;
   } else if (S.overlay === 'menu') {
     const it = (k, ds, now, later) => `<div class="it${later ? ' later' : ''}" ${later ? '' : `data-key="${k}"`}><span class="key">${k}</span><span class="ar">→</span><span class="ds">${ds}</span>${now ? `<span class="now">${now}</span>` : ''}</div>`;
-    const file = S.file && !isAccepted(S.file) && S.file.state !== 'moved' ? it('a', t.menuAccept, t.menuAcceptNext) : '';
+    const file = S.file && needsAcceptance(S.file) ? it('a', t.menuAccept, t.menuAcceptNext) : '';
     const r = S.review || {};
     h += `<div class="wk"><div class="top"><span class="crumb">␣</span><span>${t.menuTitle}${S.file ? ' · ' + esc(relPath(S.file.path)) : ''}</span><span class="sp"></span><kbd>esc</kbd> ${t.close}</div>
 <div class="grid" style="grid-template-columns:repeat(3,max-content)"><div><div class="grp">${t.menuFile}</div>${file || `<div class="it later"><span class="key">a</span><span class="ar">→</span><span class="ds">${t.menuAccept}</span><span class="now">${S.file && isAccepted(S.file) ? '✓ ' + t.accepted : ''}</span></div>`}${it('c', t.menuComment, t.menuCommentNow, !canComment())}${it('e', t.menuEdit, t.menuEditNow, !canEdit())}${it('b', t.menuRevert, t.menuRevertNow, !canEdit(true))}</div>
@@ -946,7 +946,7 @@ function jumpFile(dir) {
   const i = S.order.findIndex((f) => f.path === S.path);
   for (let s = 1; s <= S.order.length; s++) {
     const f = S.order[(i + dir * s + S.order.length * 2) % S.order.length];
-    if (!isAccepted(f) && f.state !== 'moved' && f.path !== S.path) { openFile(f.path); return; }
+    if (needsAcceptance(f) && f.path !== S.path) { openFile(f.path); return; }
   }
 }
 
@@ -1207,7 +1207,7 @@ function moveFocus(dir) {
 
 async function accept() {
   const f = S.file;
-  if (!f || !S.review || f.problemOnly) return;
+  if (!f || !S.review || f.problemOnly || outsideDiff(f)) return;
   if (isAccepted(f)) { jumpFile(1); return; }
   const t = T();
   try {
@@ -1222,7 +1222,7 @@ async function accept() {
   const i = S.order.findIndex((x) => x.path === f.path);
   for (let s = 1; s < S.order.length; s++) {
     const n = S.order[(i + s) % S.order.length];
-    if (!isAccepted(n) && n.state !== 'moved') { await openFile(n.path); return; }
+    if (needsAcceptance(n)) { await openFile(n.path); return; }
   }
   await openFile(f.path, { keep: true });
   summary();
@@ -1242,7 +1242,7 @@ function summary() {
     else if (r.acceptanceDelivery === 'delivered') left.push(t.acceptanceDelivered);
     else if (!r.agent) left.push(t.acceptanceNoAgent);
   } else {
-    if (r.files.some(f => f.state !== 'moved' && !f.problemOnly && !isAccepted(f))) title = t.acceptanceOpen;
+    if (r.files.some(needsAcceptance)) title = t.acceptanceOpen;
     if (r.completeness && !r.completeness.complete) left.push(r.completeness.problems?.[0]?.message || (S.lang === 'ru' ? 'Нужно проверить изменения' : 'Changes need checking'));
     if (r.unsent) left.push(t.leftUnsent(r.unsent));
     if (r.questions) left.push(t.leftQuestions(r.questions));

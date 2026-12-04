@@ -727,15 +727,21 @@ func TestRepositoryDiffAfterRollback(t *testing.T) {
 				}
 				return
 			}
+			if rv(t, c, id).Accepted {
+				t.Fatal("pending rollback response must still block acceptance")
+			}
 			must(t, c.AcceptResponse(id))
 			if f := fv(t, c, id, path); f.RepositoryDiff != "unchanged" || len(f.Comments) != 1 {
 				t.Fatal(f)
 			}
 			_, err = c.Stop("s", false)
 			must(t, err)
+			if !rv(t, c, id).Accepted {
+				t.Fatal("the rolled back file must not require acceptance")
+			}
 			baseWrite(t, root, "a.md", "changed again\n")
 			must(t, c.RecheckRepository(id))
-			if f := fv(t, c, id, path); f.RepositoryDiff != "changed" {
+			if f := fv(t, c, id, path); f.RepositoryDiff != "changed" || rv(t, c, id).Accepted {
 				t.Fatal(f)
 			}
 		})

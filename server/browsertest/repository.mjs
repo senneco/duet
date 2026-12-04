@@ -94,16 +94,19 @@ try {
  await page.locator('#winbar').getByText('В итоговом diff',{exact:true}).waitFor();
  await page.evaluate(()=>fetch('/advance?mode=rollback'));
  const outside = page.locator('#tree [data-outside]');
- await outside.waitFor();
+ await outside.getByText('Без изменений к коммиту · 1',{exact:true}).waitFor();
  assert.equal(await outside.getAttribute('aria-expanded'), 'false');
  assert.equal(await page.locator('#tree [data-file]').count(), 0);
  await page.locator('#tabline [data-act="response"]').click();
  await page.locator('#sc').getByText('Исходный текст.',{exact:true}).waitFor();
  await page.locator('[data-act="resp-accept"]').click();
+ await page.waitForFunction(id=>fetch('/api/reviews/'+id).then(r=>r.json()).then(r=>r.accepted),f.id);
+ assert.equal(await outside.getAttribute('aria-expanded'), 'false');
  await outside.click();
  await page.locator('#tree [data-file]').click();
- await page.locator('#winbar').getByText('Вне итогового diff',{exact:true}).waitFor();
+ await page.locator('#winbar').getByText('Совпадает с текущим коммитом',{exact:true}).waitFor();
  await page.locator('#sc .cc .m.ag').filter({hasText:'Вернул исходный текст'}).waitFor();
+ assert.equal(await page.locator('#winbar [data-act="accept"]').count(),0);
  assert.deepEqual(errors,[]);
  console.log('Полнота: бинарный файл, конфликт, старая база, повторная проверка, поздний файл и стабильное окно ответа — успешно.');
 } finally {await browser.close();}

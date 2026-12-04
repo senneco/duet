@@ -945,17 +945,7 @@ func (c *Core) view(r *Review, path string) FileView {
 	if d, ok := c.drift[path]; ok {
 		v.DiskChanged, v.Disk, v.DiskDeleted = true, d.Content, d.Deleted
 	}
-	if r.Completeness != nil && !v.DiskChanged && len(v.Problems) == 0 {
-		v.RepositoryDiff = r.Completeness.Diff[path]
-		if v.RepositoryDiff == "unchanged" {
-			for _, problem := range r.Completeness.Problems {
-				if problem.Path == "" {
-					v.RepositoryDiff = ""
-					break
-				}
-			}
-		}
-	}
+	v.RepositoryDiff = c.repositoryDiff(r, path, v.Problems)
 	v.ProblemOnly = f.Current < 0 && !v.Ripple && len(v.Problems) > 0
 	v.Comments = c.commentViews(r, f)
 	for _, cv := range v.Comments {
@@ -1080,7 +1070,7 @@ func (c *Core) filesDone(r *Review) bool {
 		return false
 	}
 	for _, f := range c.files(r) {
-		if f.Current >= 0 && !isAccepted(f) {
+		if f.Current >= 0 && !isAccepted(f) && c.repositoryDiff(r, f.Path, c.pathProblems(r, f.Path)) != "unchanged" {
 			return false
 		}
 	}

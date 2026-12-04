@@ -66,7 +66,8 @@ export function fileOrder(tree) {
 }
 
 export const isAccepted = (f) => f.state === 'accepted' || f.state === 'deleted-accepted';
+export const needsAcceptance = (f) => f.state !== 'moved' && !f.problemOnly && f.repositoryDiff !== 'unchanged' && !isAccepted(f);
 export const counts = (files) => {
-  const fs = files.filter((f) => f.state !== 'moved');
+  const fs = files.filter((f) => f.state !== 'moved' && f.repositoryDiff !== 'unchanged');
   return { done: fs.filter(isAccepted).length, total: fs.length };
 };
