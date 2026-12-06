@@ -689,6 +689,7 @@ body.focus #sc [data-blk]:not(.fcur) { opacity: .3 }
 .diagram summary { cursor: pointer; padding: 8px 12px; font: 11px var(--mono); color: var(--fg3) }
 .doc .diagram pre, .two .diagram pre { margin: 0; border-radius: 0; padding: 12px; font-size: 12px; overflow: auto }
 .diagram-error { color: var(--fg2); font: 13px/1.6 var(--sans); min-height: 0 }
+.diagram .diagram-canvas .diagram-error-detail { margin: 12px 0 0; padding: 12px; border-top: 1px solid var(--line); font: 12px/1.5 var(--mono); text-align: left; white-space: pre; overflow: auto; max-width: 100% }
 .diagram-dialog { width: min(1400px, 96vw); max-width: 96vw; height: 90vh; max-height: 94vh; padding: 0; border: 1px solid var(--line2); border-radius: 14px; background: var(--bg); color: var(--fg); box-shadow: 0 24px 90px #0004 }
 .diagram-dialog::backdrop { background: #16132188; backdrop-filter: blur(4px) }
 .diagram-dialog header { display: flex; align-items: center; gap: 24px; padding: 14px 20px; border-bottom: 1px solid var(--line); font: 14px var(--sans) }

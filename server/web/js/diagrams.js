@@ -12,6 +12,10 @@ function load() {
   });
 }
 const ru = () => (document.documentElement.lang || navigator.language).startsWith('ru');
+export function diagramErrorDetail(error) {
+  if (error && typeof error.message === 'string') return error.message;
+  return error == null ? '' : String(error);
+}
 function expand(svg) {
   const dialog = document.createElement('dialog'); dialog.className = 'diagram-dialog';
   dialog.innerHTML = `<header><strong>${ru() ? 'Схема' : 'Diagram'}</strong><label>− <input type="range" min="50" max="250" value="100" aria-label="Zoom"> +</label><button type="button">${ru() ? 'Закрыть' : 'Close'} · Esc</button></header><div class="diagram-pan"></div>`;
@@ -65,8 +69,13 @@ export function renderDiagrams(root) {
         const svg = canvas.querySelector('svg');
         svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', ru() ? 'Схема Mermaid' : 'Mermaid diagram');
         const button = el.querySelector('.diagram-expand'); button.hidden = false; button.onclick = () => expand(svg);
-      } catch {
+      } catch (error) {
         canvas.textContent = ru() ? 'Не удалось построить схему. Проверьте синтаксис Mermaid в исходнике ниже.' : 'Cannot render diagram. Check the Mermaid source below.';
+        const detail = diagramErrorDetail(error);
+        if (detail) {
+          const detailElement = document.createElement('pre'); detailElement.className = 'diagram-error-detail'; detailElement.textContent = detail;
+          canvas.append(detailElement);
+        }
         canvas.classList.add('diagram-error'); el.querySelector('details').open = true;
       }
     });

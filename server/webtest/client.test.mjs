@@ -7,6 +7,7 @@ import { tokenize, langOf } from '../web/js/syntax.js';
 import { parseBlocks, renderBlock } from '../web/js/markdown.js';
 import { renderCode, renderDoc, docUnits } from '../web/js/view.js';
 import { buildTree, flatten, fileOrder, counts } from '../web/js/tree.js';
+import { diagramErrorDetail } from '../web/js/diagrams.js';
 
 const L = (n, text, marks) => (marks ? { n, text, marks } : { n, text });
 const bytes = (s, sub) => {
@@ -403,7 +404,16 @@ test('Новый ответ не показывает отвеченные ве�
   assert.equal(old.thread.length, 2);
 });
 
- test('Mermaid: графическая область сохраняет исходник, якоря и подсветку правок', () => {
+test('Mermaid: диагностика сохраняет полный текст и переносы ошибки', () => {
+  const detail = "Parse error on line 2:\nflowchart LRbad [ syntax {{{\n----------------^\nExpecting 'SEMI', 'NEWLINE', 'SPACE', 'EOF', got 'SQS'";
+  assert.equal(diagramErrorDetail(Error(detail)), detail);
+  assert.equal(diagramErrorDetail({ message: detail }), detail);
+  assert.equal(diagramErrorDetail(Error('')), '');
+  assert.equal(diagramErrorDetail(null), '');
+  assert.equal(diagramErrorDetail('Нестандартное исключение'), 'Нестандартное исключение');
+});
+
+test('Mermaid: графическая область сохраняет исходник, якоря и подсветку правок', () => {
   const lines = ['```mermaid', 'flowchart LR', 'A[Запрос] --> B[Ответ]', '```'];
   const block = parseBlocks(lines)[0];
   const html = renderBlock(block, lines, i => i === 2 ? [[0, lines[2].length]] : [], 'wa', 'n');
