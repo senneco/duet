@@ -32,12 +32,22 @@ export function extendWords(anchor, word) {
   return r;
 }
 
-// Общий DOM Range захватывает номера строк и обе колонки.
-// Для подсветки и копирования берём только текст нужных ячеек.
+// Общий DOM Range захватывает номера строк, обе колонки и служебные части Mermaid.
+// Для подсветки и копирования берём только текст нужных ячеек и строк исходника.
+function selectionSide(el, diagram) {
+  const selectedLine = el.closest('[data-p]');
+  if (selectedLine) return selectedLine.dataset.p[0];
+  if (!diagram) return null;
+  if (!el.closest('.two')) return 'n';
+  const diagramLine = diagram.querySelector('details [data-p]');
+  return diagramLine?.dataset.p[0];
+}
+
 export function selectionRanges(range) {
   const el = range.startContainer.nodeType === 3 ? range.startContainer.parentElement : range.startContainer;
-  const root = el.closest('.two, .code2, .code');
-  const side = el.closest('[data-p]')?.dataset.p[0];
+  const diagram = el.closest('.diagram');
+  const root = el.closest('.two, .code2, .code') || diagram;
+  const side = selectionSide(el, diagram);
   if (!root || !side) return [range];
   const out = [];
   const selector = root.matches('.code') ? '.tx[data-p]' : `[data-p^="${side}"]`;
