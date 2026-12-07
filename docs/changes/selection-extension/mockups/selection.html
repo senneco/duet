@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Длинное выделение · duet</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; height: 100dvh; display: grid; grid-template-rows: auto auto minmax(0,1fr) auto; background: #17151f; color: #e4dff2; font: 16px system-ui }
+header, footer { padding: .8rem 1.25rem; background: #211e2c; border-block-end: 1px solid #383246 }
+header strong { color: #b7a5ff; margin-right: 1rem }
+p { margin: .65rem 1.25rem; color: #c0b9cf }
+#sc { overflow: auto; overscroll-behavior: contain; user-select: none }
+#paper { max-width: 860px; margin: auto; padding: 1rem 1.25rem 3rem }
+.line { display: grid; grid-template-columns: 3rem minmax(0,1fr); align-items: start; padding: .35rem 0; cursor: text; line-height: 1.65 }
+.num { color: #a39ab7; font: .85rem ui-monospace, monospace; padding-top: .35rem }
+.text { width: fit-content }
+::highlight(duet-selection) { background: #584695; color: #fff }
+aside { margin: .85rem 0 .85rem 3rem; padding: .85rem 1rem; border: 1px solid #62538d; border-radius: .65rem; background: #242033; color: #ccc2e0 }
+aside b { display: block; font-size: .8rem; color: #b7a5ff; margin-bottom: .35rem }
+details { margin: .65rem 0; padding: .55rem .65rem; border-block: 1px solid #383246 }
+summary { color: #bab0cf; cursor: pointer }
+footer { border-block: 1px solid #383246; display: flex; flex-wrap: wrap; align-items: center; gap: .75rem }
+button { padding: .45rem .7rem; border: 1px solid #7868a5; border-radius: .35rem; background: #302748; color: inherit; cursor: pointer }
+button:disabled { opacity: .5; cursor: default }
+dialog { width: min(42rem, 90vw); color: inherit; background: #211e2c; border: 1px solid #7868a5; border-radius: .65rem }
+dialog pre { white-space: pre-wrap; max-height: 50vh; overflow: auto }
+</style>
+<header><strong>duet</strong> Длинное выделение</header>
+<p>Выделите часть текста, прокрутите и нажмите Shift + клик. Или протяните мышь к краю области чтения, удерживая кнопку.</p>
+<main id="sc"><article id="paper"></article></main>
+<footer><span id="status">Нет выделения</span><button id="preview" disabled>Посмотреть выделенный текст</button></footer>
+<dialog id="result"><form method="dialog"><button>Закрыть</button></form><pre></pre></dialog>
+<script>
+const sc = document.querySelector('#sc');
+const paper = document.querySelector('#paper');
+const status = document.querySelector('#status');
+const preview = document.querySelector('#preview');
+const result = document.querySelector('#result');
+const paragraphs = [
+  'Редактор открывает документ на том месте, где закончил читать владелец.',
+  'После проверки рабочей копии в дереве появляются новые изменения.',
+  'Длинный абзац может занимать несколько строк на узком экране. Попробуйте начать выделение с середины предложения, а затем продолжить его через несколько абзацев.',
+  'При повторном просмотре можно перейти к соседнему изменению и вернуться к прежнему месту.',
+  'Сохранённое обсуждение относится к той версии текста, которую читал владелец.',
+  'После просмотра ответа новые версии доступны в основном окне.',
+];
+let parent = paper;
+for (let i = 1; i <= 76; i++) {
+  if (i === 32) {
+    parent = document.createElement('details');
+    parent.innerHTML = '<summary>Ещё 6 строк</summary>';
+    paper.append(parent);
+  }
+  if (i === 38) parent = paper;
+  const row = document.createElement('div');
+  row.className = 'line';
+  row.innerHTML = '<span class="num" aria-hidden="true"></span><span class="text"></span>';
+  row.firstChild.textContent = i;
+  row.lastChild.textContent = paragraphs[(i - 1) % paragraphs.length];
+  parent.append(row);
+  if (i === 8 || i === 51) {
+    const card = document.createElement('aside');
+    card.innerHTML = '<b>Комментарий к документу</b>Эта карточка стоит между строками. Её текст можно увидеть здесь, но он не входит в диапазон документа.';
+    paper.append(card);
+  }
+}
+
+const allLines = [...paper.querySelectorAll('.text')];
+const lineNumbers = new Map(allLines.map((line, index) => [line, index]));
+const highlighting = new Highlight();
+CSS.highlights.set('duet-selection', highlighting);
+let anchor, focus, pointer, dragging = false, frame = 0, lastTime = 0, selected = '';
+
+function pointAt(x, y, nearest = false) {
+  const box = sc.getBoundingClientRect();
+  const boundedY = Math.max(box.top + 1, Math.min(box.bottom - 1, y));
+  const caret = document.caretRangeFromPoint(x, boundedY);
+  const line = caret?.startContainer.parentElement?.closest('.text');
+  if (line && caret.startContainer === line.firstChild) {
+    return { index: lineNumbers.get(line), offset: caret.startOffset };
+  }
+  if (!nearest) return;
+  let closest, distance = Infinity;
+  for (const [index, item] of allLines.entries()) {
+    if (!item.getClientRects().length) continue;
+    const rect = item.getBoundingClientRect();
+    const gap = Math.max(rect.top - boundedY, boundedY - rect.bottom, 0);
+    if (gap >= distance) continue;
+    closest = { index, offset: boundedY < rect.top || x < rect.left ? 0 : item.textContent.length };
+    distance = gap;
+  }
+  return closest;
+}
+
+function render() {
+  highlighting.clear();
+  const pieces = [];
+  if (anchor && focus) {
+    const forward = anchor.index < focus.index || anchor.index === focus.index && anchor.offset <= focus.offset;
+    const [start, end] = forward ? [anchor, focus] : [focus, anchor];
+    for (let i = start.index; i <= end.index; i++) {
+      const line = allLines[i];
+      if (!line.getClientRects().length) continue;
+      const node = line.firstChild;
+      const from = i === start.index ? start.offset : 0;
+      const to = i === end.index ? end.offset : node.length;
+      pieces.push(node.data.slice(from, to));
+      if (from === to) continue;
+      const range = new Range();
+      range.setStart(node, from);
+      range.setEnd(node, to);
+      highlighting.add(range);
+    }
+  }
+  selected = pieces.join('\n');
+  status.textContent = selected ? 'Строк в выделении: ' + pieces.length : 'Нет выделения';
+  preview.disabled = !selected;
+}
+
+function extend(point) {
+  if (!point || focus?.index === point.index && focus.offset === point.offset) return;
+  focus = point;
+  render();
+}
+
+function autoScroll(time) {
+  if (!dragging) return;
+  const delta = lastTime ? Math.min(time - lastTime, 35) : 0;
+  lastTime = time;
+  const box = sc.getBoundingClientRect();
+  const edge = 42;
+  const distance = pointer.y < box.top + edge ? pointer.y - box.top - edge
+    : Math.max(0, pointer.y - box.bottom + edge);
+  if (distance) {
+    sc.scrollTop += Math.sign(distance) * Math.min(1.05, Math.abs(distance) * .017) * delta;
+    extend(pointAt(pointer.x, pointer.y, true));
+  }
+  frame = requestAnimationFrame(autoScroll);
+}
+
+sc.addEventListener('pointerdown', event => {
+  if (event.button !== 0 || !event.isPrimary || event.target.closest('summary')) return;
+  const point = pointAt(event.clientX, event.clientY);
+  if (!point) return;
+  event.preventDefault();
+  if (!event.shiftKey || !anchor) anchor = point;
+  focus = point;
+  render();
+  if (event.shiftKey) return;
+  sc.setPointerCapture(event.pointerId);
+  pointer = { x: event.clientX, y: event.clientY };
+  dragging = true;
+  lastTime = 0;
+  frame = requestAnimationFrame(autoScroll);
+});
+sc.addEventListener('pointermove', event => {
+  if (!dragging || !event.isPrimary) return;
+  pointer = { x: event.clientX, y: event.clientY };
+  extend(pointAt(pointer.x, pointer.y, true));
+});
+function stopDrag() {
+  dragging = false;
+  cancelAnimationFrame(frame);
+}
+sc.addEventListener('pointerup', stopDrag);
+sc.addEventListener('lostpointercapture', stopDrag);
+sc.addEventListener('pointercancel', stopDrag);
+sc.addEventListener('scroll', () => {
+  if (dragging) extend(pointAt(pointer.x, pointer.y, true));
+});
+paper.addEventListener('toggle', render, true);
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || result.open) return;
+  stopDrag();
+  anchor = focus = undefined;
+  render();
+});
+document.addEventListener('copy', event => {
+  if (!selected || result.open) return;
+  event.clipboardData.setData('text/plain', selected);
+  event.preventDefault();
+});
+preview.addEventListener('click', () => {
+  result.querySelector('pre').textContent = selected;
+  result.showModal();
+});
+</script>
+</html>

@@ -32,7 +32,11 @@ func main() {
 		os.WriteFile(p, []byte(text), 0600)
 		q := proj + "/other.md"
 		os.WriteFile(q, []byte(text), 0600)
-		id, _, err := c.CreateReview("Проверка позиции", []core.Submission{{Path: p, Content: text, Original: &core.Original{Content: text}}, {Path: q, Content: text, Original: &core.Original{Content: text}}})
+		original := text
+		if r.URL.Query().Get("pending") == "1" {
+			original = "Исходная версия.\n"
+		}
+		id, _, err := c.CreateReview("Проверка позиции", []core.Submission{{Path: p, Content: text, Original: &core.Original{Content: original}}, {Path: q, Content: text, Original: &core.Original{Content: original}}})
 		if err != nil {
 			panic(err)
 		}

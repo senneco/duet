@@ -2089,6 +2089,14 @@ document.addEventListener('drop', (e) => {
 // выделение одной фигурой. Поэтому плашки браузера («Перевести» и т. п.) не появляются.
 
 let drag = null;
+let selectionScrollFrame = 0;
+
+function stopSelectionDrag() {
+  const previous = drag;
+  drag = null;
+  cancelAnimationFrame(selectionScrollFrame);
+  return previous;
+}
 
 function caretAt(x, y) {
   if (document.caretPositionFromPoint) {
@@ -2134,11 +2142,11 @@ function wholeLines(a, b) {
   return range;
 }
 
-function setSelection(range) {
+function setSelection(range, anchor = [range.startContainer, range.startOffset]) {
   const a = pointPos(range.startContainer, range.startOffset);
   const b = pointPos(range.endContainer, range.endOffset);
-  if (!a || !b || !range.toString().trim()) return false;
-  S.sel = { range, a, b, lines: [] };
+  if (!a || !b || !selectionText(range).trim()) return false;
+  S.sel = { range, anchor, a, b, lines: [] };
   S.menuSel = canComment();
   S.act = null;
   S.ask = null;
@@ -2153,6 +2161,44 @@ function clearSelection() {
   renderComments();
 }
 
+function selectionPoint(anchor, x, y) {
+  const point = caretAt(x, y);
+  if (!point || !inText(point[0])) return null;
+  if (anchor[0].parentElement?.closest('.two, .code2') &&
+      pointPos(...anchor)?.side !== pointPos(...point)?.side) return null;
+  return point;
+}
+
+function drawDrag(point) {
+  if (!point || drag.b?.[0] === point[0] && drag.b[1] === point[1]) return;
+  drag.b = point;
+  const sc = $('#sc');
+  sc.querySelectorAll(':scope > .smenu').forEach((menu) => menu.remove());
+  drawSelection(sc, drag.word ? extendWords(drag.word, wordRange(point) || rangeOf(point, point)) : rangeOf(drag.a, point));
+}
+
+function scrollSelection(time) {
+  if (!drag?.a || !drag.a[0].isConnected) { stopSelectionDrag(); return; }
+  const elapsed = Math.min(time - (drag.time ?? time), 35);
+  drag.time = time;
+  const sc = $('#sc');
+  const box = sc.getBoundingClientRect();
+  const edge = Math.min(42, box.height / 4);
+  const y = drag.pointerY;
+  const distance = y < box.top + edge ? y - box.top - edge : Math.max(0, y - box.bottom + edge);
+  if (drag.moved && distance) {
+    sc.scrollTop += Math.sign(distance) * Math.min(1.05, Math.abs(distance) * .017) * elapsed;
+    const edgeY = Math.max(box.top + 1, Math.min(box.bottom - 1, y));
+    let point = selectionPoint(drag.a, drag.pointerX, edgeY);
+    // У самого края может оказаться карточка, отступ или промежуток между строками.
+    for (let offset = 4; !point && offset < box.height / 2; offset += 4) {
+      point = selectionPoint(drag.a, drag.pointerX, edgeY - Math.sign(distance) * offset);
+    }
+    drawDrag(point);
+  }
+  selectionScrollFrame = requestAnimationFrame(scrollSelection);
+}
+
 $('#sc').addEventListener('mousedown', (e) => {
   if (e.button !== 0 || e.target.closest('.cc, .ced, .smenu, .fold, a, button, .notice')) return;
   if (!e.target.closest('.doc, .two, .code, .code2')) return;
@@ -2160,6 +2206,12 @@ $('#sc').addEventListener('mousedown', (e) => {
   if (e.detail > 1) clearTimeout(oldTimer); // двойной клик — выделить слово, а не раскрыть «как было»
   if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
   window.getSelection().removeAllRanges();
+  if (e.shiftKey && S.sel?.anchor?.[0].isConnected) {
+    const anchor = S.sel.anchor;
+    const point = selectionPoint(anchor, e.clientX, e.clientY);
+    if (point && !setSelection(rangeOf(anchor, point), anchor)) clearSelection();
+    return;
+  }
   const line = numberedLine(e.target);
   if (line) {
     drag = { line, lineEnd: line };
@@ -2169,6 +2221,11 @@ $('#sc').addEventListener('mousedown', (e) => {
   const c = caretAt(e.clientX, e.clientY);
   drag = { a: c && inText(c[0]) ? c : null, b: null, x: e.clientX, y: e.clientY, el: e.target, single: e.detail <= 1, word: e.detail === 2 && c && inText(c[0]) ? wordRange(c) : null };
   if (drag.word) drawSelection($('#sc'), drag.word);
+  if (drag.a) {
+    drag.pointerX = e.clientX;
+    drag.pointerY = e.clientY;
+    selectionScrollFrame = requestAnimationFrame(scrollSelection);
+  }
 });
 
 document.addEventListener('mousemove', (e) => {
@@ -2183,28 +2240,28 @@ document.addEventListener('mousemove', (e) => {
     drawSelection(sc, wholeLines(drag.line, end));
     return;
   }
-  if (!drag || !drag.a) return;
+  if (!drag?.a || !drag.a[0].isConnected) return;
   if (!drag.b && Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) < 3) return;
-  const c = caretAt(e.clientX, e.clientY);
-  if (!c || !inText(c[0])) return;
-  if ((drag.a[0].parentElement?.closest('.two, .code2')) && pointPos(drag.a[0], drag.a[1])?.side !== pointPos(c[0], c[1])?.side) return;
-  drag.b = c;
-  const sc = $('#sc');
-  sc.querySelectorAll(':scope > .smenu').forEach((m) => m.remove());
-  drawSelection(sc, drag.word ? extendWords(drag.word, wordRange(c) || rangeOf(c, c)) : rangeOf(drag.a, c));
+  drag.moved = true;
+  drag.pointerX = e.clientX;
+  drag.pointerY = e.clientY;
+  drawDrag(selectionPoint(drag.a, e.clientX, e.clientY));
 });
 
-document.addEventListener('mouseup', (e) => {
-  if (!drag) return;
-  const d = drag;
-  drag = null;
+window.addEventListener('blur', () => {
+  if (stopSelectionDrag()) renderComments();
+});
+
+document.addEventListener('mouseup', () => {
+  const d = stopSelectionDrag();
+  if (!d) return;
   if (d.line) {
     setSelection(wholeLines(d.line, d.lineEnd));
     return;
   }
   if (d.word || (d.a && d.b)) {
     const r = d.word ? (d.b ? extendWords(d.word, wordRange(d.b) || rangeOf(d.b, d.b)) : d.word) : rangeOf(d.a, d.b);
-    if (!r.collapsed && setSelection(r)) return;
+    if (!r.collapsed && setSelection(r, d.word ? [d.word.startContainer, d.word.startOffset] : d.a)) return;
   }
   // Просто клик: по тексту с комментарием — выбрать комментарий. Клик по полям блока правки (и по точке
   // «как было») — не по тексту.
@@ -2339,7 +2396,7 @@ document.addEventListener('keydown', (e) => {
     S.pending = '';
     if (S.ask) { S.ask = null; renderComments(); }
     else if (S.toast) toast(null);
-    else if (S.sel) clearSelection();
+    else if (drag || S.sel) { stopSelectionDrag(); clearSelection(); drawSelection($('#sc'), null); }
     else if (S.act) { S.act = null; renderComments(); }
     else if (S.resp) closeResp();
     return;

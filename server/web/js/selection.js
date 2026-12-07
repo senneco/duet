@@ -46,16 +46,17 @@ function selectionSide(el, diagram) {
 export function selectionRanges(range) {
   const el = range.startContainer.nodeType === 3 ? range.startContainer.parentElement : range.startContainer;
   const diagram = el.closest('.diagram');
-  const root = el.closest('.two, .code2, .code') || diagram;
+  const root = el.closest('.two, .code2, .code') || diagram || el.closest('.doc');
   const side = selectionSide(el, diagram);
   if (!root || !side) return [range];
   const out = [];
-  const selector = root.matches('.code') ? '.tx[data-p]' : `[data-p^="${side}"]`;
+  const selector = root.matches('.doc') ? '[data-p]' : root.matches('.code') ? '.tx[data-p]' : `[data-p^="${side}"]`;
   for (const span of root.querySelectorAll(selector)) {
-    if (!range.intersectsNode(span)) continue;
+    if (!range.intersectsNode(span) || span.closest('.cc-slot, .cc, .ced, .was:not(.open)')) continue;
     const walk = document.createTreeWalker(span, NodeFilter.SHOW_TEXT);
     let node;
     while ((node = walk.nextNode())) {
+      if (node.parentElement.closest('[data-p]') !== span) continue;
       const r = document.createRange(); r.selectNodeContents(node);
       if (r.compareBoundaryPoints(Range.END_TO_START, range) >= 0 || r.compareBoundaryPoints(Range.START_TO_END, range) <= 0) continue;
       if (r.compareBoundaryPoints(Range.START_TO_START, range) < 0) r.setStart(range.startContainer, range.startOffset);
