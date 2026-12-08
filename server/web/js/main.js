@@ -155,7 +155,7 @@ async function loadReview(id) {
   // «Вернуть файлы всё равно» — через 10 секунд после «останавливается…».
   if (S.review.stopping && !S.stopSince) { S.stopSince = Date.now(); setTimeout(renderOverlays, 10100); }
   if (!S.review.stopping) S.stopSince = 0;
-  if (S.toast?.summary === id) summary();
+  if (S.toast?.summary === id && (S.review.acceptanceProgress || !S.toast.applying)) summary();
   diskNotice(id);
   // Редактор в этой вкладке закрыт, а ядро считает его открытым (вкладку перезагрузили) — закрываем.
   if (S.review.editing && !S.edit) act('editing', { on: false }).catch(() => {});
@@ -809,7 +809,7 @@ function renderOverlays() {
     h += `<div class="toast"><span class="x w"><span class="spin"></span></span><div class="t1">${t.stopTitle}</div><div class="t2">${t.stopText}</div>${late ? `<div class="t3"><button class="btn2" data-act="restore">${t.restoreAnyway}</button></div>` : ''}</div>`;
   } else if (S.toast && S.toast.title) {
     const icon = S.toast.icon || (S.toast.ok ? '✓' : '✕');
-    h += `<div class="toast${S.toast.ok ? ' ok' : ''}"><span class="x${S.toast.cls ? ' ' + S.toast.cls : ''}">${icon}</span><div class="t1">${esc(S.toast.title)}</div>${S.toast.text ? `<div class="t2">${S.toast.text}</div>` : ''}<div class="t3">${S.toast.btn || ''}<span><kbd>esc</kbd> ${t.close}</span></div></div>`;
+    h += `<div class="toast${S.toast.ok ? ' ok' : ''}"><span class="x${S.toast.cls ? ' ' + S.toast.cls : ''}">${icon}</span><div class="t1">${esc(S.toast.title)}</div>${S.toast.text ? `<div class="t2">${S.toast.text}${S.toast.since ? `<span data-acceptance-elapsed>${acceptanceElapsed()}</span>` : ''}</div>` : ''}<div class="t3">${S.toast.btn || ''}<span><kbd>esc</kbd> ${t.close}</span></div></div>`;
   }
   if (!S.online) {
     const state = S.connection || 'checking';
@@ -826,10 +826,23 @@ function note(short) {
   toast({ ok: true, short });
 }
 
+function acceptanceElapsed() {
+  const seconds = Math.floor((Date.now() - S.toast.since) / 1000);
+  if (seconds < 3) return '';
+  return ` · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
 let toastTimer = 0;
+let acceptanceTimer = 0;
 function toast(x) {
   S.toast = x;
   clearTimeout(toastTimer);
+  clearInterval(acceptanceTimer);
+  if (x?.since) acceptanceTimer = setInterval(() => {
+    if (S.toast !== x) { clearInterval(acceptanceTimer); return; }
+    const elapsed = $('[data-acceptance-elapsed]');
+    if (elapsed) elapsed.textContent = acceptanceElapsed();
+  }, 1000);
   if (x && x.ok && !x.pending) toastTimer = setTimeout(() => { S.toast = null; renderOverlays(); renderStatus(); }, 6000);
   renderOverlays();
   renderStatus();
@@ -1210,6 +1223,11 @@ async function accept() {
   if (!f || !S.review || f.problemOnly || outsideDiff(f)) return;
   if (isAccepted(f)) { jumpFile(1); return; }
   const t = T();
+  const id = S.review.id;
+  if (S.order.every(n => n.path === f.path || !needsAcceptance(n))) {
+    toast({ ok: true, title: t.accept, text: `<span class="spin" aria-hidden="true"></span> ${t.acceptanceApplying}`,
+      pending: true, applying: true, since: Date.now(), summary: id });
+  }
   try {
     await act('accept-file', { path: f.path });
   } catch (e) {
@@ -1217,12 +1235,14 @@ async function accept() {
     toast({ title: t.denied, text, short: `✕ ${t.denied}`, ...(e.code === 'unviewed-response' ? openRespBtn() : {}) });
     return;
   }
-  toast(null);
-  await loadReview(S.review.id);
+  if (routeId() !== id) return;
+  if (S.toast?.summary !== id) toast(null);
+  await loadReview(id);
+  if (S.review?.id !== id) return;
   const i = S.order.findIndex((x) => x.path === f.path);
   for (let s = 1; s < S.order.length; s++) {
     const n = S.order[(i + s) % S.order.length];
-    if (needsAcceptance(n)) { await openFile(n.path); return; }
+    if (needsAcceptance(n)) { if (S.toast?.summary === id) toast(null); await openFile(n.path); return; }
   }
   await openFile(f.path, { keep: true });
   summary();
@@ -1234,11 +1254,15 @@ function summary() {
   const r = S.review;
   const left = [];
   let title = t.filesAccepted;
-  let pending = false;
-  if (r.accepted && !r.unsent) {
+  const stage = r.acceptanceProgress?.stage;
+  const failed = stage === 'check-failed';
+  const pending = !failed && (!!stage || r.accepted && r.acceptanceDelivery === 'pending');
+  if (failed) left.push(t.acceptanceCheckFailed);
+  else if (stage === 'checking') left.push(t.acceptanceChecking);
+  else if (stage === 'waiting-agent') left.push(t.acceptanceWaiting);
+  else if (r.accepted && !r.unsent) {
     title = t.allAccepted;
-    pending = r.acceptanceDelivery === 'pending';
-    if (pending) left.push(t.acceptanceSending);
+    if (pending) left.push(stage === 'retrying' ? t.acceptanceRetrying : t.acceptanceSending);
     else if (r.acceptanceDelivery === 'delivered') left.push(t.acceptanceDelivered);
     else if (!r.agent) left.push(t.acceptanceNoAgent);
   } else {
@@ -1252,8 +1276,10 @@ function summary() {
   }
   const text = (pending ? '<span class="spin" aria-hidden="true"></span> ' : '') + esc(left.join(' · '));
   const previous = S.toast;
-  if (previous?.summary === r.id && previous.title === title && previous.text === text && previous.pending === pending) return;
-  toast({ ok: true, title, text, short: title === t.acceptanceOpen ? title : `✓ ${title}`, pending, summary: r.id });
+  const since = pending ? Date.parse(r.acceptanceProgress?.since) || (previous?.text === text && previous.since) || Date.now() : 0;
+  if (previous?.summary === r.id && previous.title === title && previous.text === text && previous.since === since) return;
+  const retry = failed ? `<button class="btn2" data-act="recheck-repository">${t.acceptanceCheckAgain}</button>` : '';
+  toast({ ok: true, title, text, short: title === t.acceptanceOpen ? title : `✓ ${title}`, pending, since, summary: r.id, btn: retry });
 }
 
 function toggleCols() {

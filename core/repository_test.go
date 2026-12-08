@@ -747,3 +747,44 @@ func TestRepositoryDiffAfterRollback(t *testing.T) {
 		})
 	}
 }
+
+type acceptanceGatedProvider struct {
+	vcs.Provider
+	entered chan struct{}
+	resume  chan struct{}
+}
+
+func (p *acceptanceGatedProvider) State(ctx context.Context, w vcs.Workspace) (vcs.State, error) {
+	select {
+	case p.entered <- struct{}{}:
+	default:
+	}
+	select {
+	case <-p.resume:
+		return p.Provider.State(ctx, w)
+	case <-ctx.Done():
+		return vcs.State{}, ctx.Err()
+	}
+}
+
+func TestAcceptanceProgressDuringRepositoryCheck(t *testing.T) {
+	c, id, _, path := repositoryReview(t)
+	must(t, c.SetBusy("s", false))
+	gate := &acceptanceGatedProvider{c.provider, make(chan struct{}, 1), make(chan struct{})}
+	c.provider = gate
+	done := make(chan error, 1)
+	go func() { done <- c.AcceptFile(id, path) }()
+	defer func() {
+		close(gate.resume)
+		must(t, <-done)
+	}()
+	select {
+	case <-gate.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("проверка не началась")
+	}
+	v := rv(t, c, id)
+	if p := v.AcceptanceProgress; p == nil || p.Stage != "checking" || p.Since.IsZero() {
+		t.Fatalf("progress = %+v", p)
+	}
+}

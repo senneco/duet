@@ -182,30 +182,44 @@ func TestCommandEditWhileUnviewed(t *testing.T) {
 
 func TestCodexAcceptanceWaitsForQueue(t *testing.T) {
 	f := setup(t, "codex")
-	check := func(want string) {
+	check := func(want, stage string) {
 		t.Helper()
 		r, err := f.c.Review(f.r)
 		if err != nil || !r.Accepted || r.AcceptanceDelivery != want {
 			t.Fatalf("delivery = %q, accepted = %v, error = %v, want %q", r.AcceptanceDelivery, r.Accepted, err, want)
 		}
+		gotStage := ""
+		if r.AcceptanceProgress != nil {
+			gotStage = r.AcceptanceProgress.Stage
+		}
+		if gotStage != stage {
+			t.Fatalf("stage = %q, want %q", gotStage, stage)
+		}
+	}
+	if err := f.c.SetBusy("s1", true); err != nil {
+		t.Fatal(err)
 	}
 	if err := f.c.AcceptFile(f.r, f.path); err != nil {
 		t.Fatal(err)
 	}
+	check("pending", "waiting-agent")
+	if err := f.c.SetBusy("s1", false); err != nil {
+		t.Fatal(err)
+	}
 	f.s.Queue = func(core.Session, string) error {
-		check("pending")
+		check("pending", "sending")
 		return os.ErrPermission
 	}
 	f.s.deliverCodex()
-	check("pending")
+	check("pending", "retrying")
 	delete(f.s.queueRetry, "s1")
 	f.s.Queue = func(core.Session, string) error {
-		check("pending")
+		check("pending", "sending")
 		if _, notices, err := f.c.Deliver("s1"); err != nil || len(notices) != 0 {
 			t.Fatalf("повторная передача во время отправки: %v, %v", notices, err)
 		}
 		return nil
 	}
 	f.s.deliverCodex()
-	check("delivered")
+	check("delivered", "")
 }

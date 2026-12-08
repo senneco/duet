@@ -29,6 +29,9 @@ func (c *Core) FindReviews(paths []string, cwd string) []ReviewMatch {
 	}
 	out := []ReviewMatch{}
 	for _, r := range c.s.Reviews {
+		if r.ChatAnswer != "" && len(paths) == 0 {
+			continue
+		}
 		m := ReviewMatch{ID: r.ID, Title: r.Title}
 		for _, f := range c.files(r) {
 			match := want[f.Path]
@@ -81,6 +84,9 @@ func (c *Core) PrepareWeb(s Session, reviewID string, paths []string) (DoneResul
 		return DoneResult{}, err
 	}
 	for _, p := range paths {
+		if r.ChatAnswer != "" && p != r.Start {
+			return DoneResult{}, fmt.Errorf("file %s is not part of this chat answer", p)
+		}
 		if f := c.s.Files[p]; f != nil && f.ReviewID != r.ID {
 			root := s.Cwd
 			if check := r.Completeness; check != nil && check.Workspace != nil {
@@ -125,7 +131,7 @@ func (c *Core) PrepareWeb(s Session, reviewID string, paths []string) (DoneResul
 	if un := c.unanswered(r, nil); len(un) > 0 {
 		return DoneResult{}, &UnansweredError{un}
 	}
-	if s.Cwd != "" {
+	if r.ChatAnswer == "" && s.Cwd != "" {
 		r.RepositoryDir = s.Cwd
 	}
 	for _, p := range paths {

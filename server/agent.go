@@ -103,6 +103,14 @@ func (s *Server) agentRoutes() {
 		id, err := s.Agent.Web(q)
 		return map[string]string{"review": id}, err
 	})
+	post("chat-answer", func(r *http.Request, dec func(any) error) (any, error) {
+		var q agent.ChatReq
+		if err := dec(&q); err != nil {
+			return nil, err
+		}
+		id, err := s.Agent.OpenChatAnswer(q)
+		return map[string]string{"review": id}, err
+	})
 	post("review-of", func(r *http.Request, dec func(any) error) (any, error) {
 		var q struct {
 			Session string `json:"session"`

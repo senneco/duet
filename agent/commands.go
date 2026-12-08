@@ -77,6 +77,9 @@ func (s *Service) Submit(q SubmitReq) (string, error) {
 		}
 		if ok {
 			id = se.Review
+			if len(subs) > 0 && s.core.IsChatReview(id) {
+				id = ""
+			}
 		}
 		if id == "" {
 			paths := make([]string, 0, len(subs))

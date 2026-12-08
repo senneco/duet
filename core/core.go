@@ -124,11 +124,13 @@ type Busy struct {
 }
 
 type Review struct {
-	backgroundStop   *backgroundStop
-	queuedAcceptance *Notice
+	backgroundStop     *backgroundStop
+	queuedAcceptance   *Notice
+	acceptanceProgress *AcceptanceProgress
 
 	Materials     []string      `json:"materials,omitempty"`
 	RepositoryDir string        `json:"repositoryDir,omitempty"`
+	ChatAnswer    string        `json:"chatAnswer,omitempty"` // источник отдельного ревью ответа
 	Completeness  *Completeness `json:"completeness,omitempty"`
 
 	ID       string            `json:"id"`
@@ -275,6 +277,11 @@ func same(a, b Version) bool { return a.Deleted == b.Deleted && (a.Deleted || a.
 func (c *Core) CreateReview(title string, files []Submission) (string, []Busy, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	r := c.newReview(title, files)
+	return r.ID, r.NotAdded, c.commit(r)
+}
+
+func (c *Core) newReview(title string, files []Submission) *Review {
 	c.s.Seq++
 	r := &Review{ID: fmt.Sprintf("r%d", c.s.Seq), Title: title, Created: c.now(), Agent: true}
 	c.s.Reviews[r.ID] = r
@@ -285,7 +292,7 @@ func (c *Core) CreateReview(title string, files []Submission) (string, []Busy, e
 		}
 		c.addFirst(r, sub)
 	}
-	return r.ID, r.NotAdded, c.commit(r)
+	return r
 }
 
 // AddFiles — агент досылает в ревью файлы, которых там ещё не было.
@@ -296,6 +303,9 @@ func (c *Core) AddFiles(reviewID string, files []Submission) ([]Busy, error) {
 	r, err := c.review(reviewID)
 	if err != nil {
 		return nil, err
+	}
+	if r.ChatAnswer != "" && len(files) != 0 {
+		return nil, errors.New("submit project files to a file review")
 	}
 	for _, sub := range files {
 		if f := c.s.Files[sub.Path]; f != nil && f.ReviewID == r.ID {
@@ -1006,8 +1016,9 @@ func (c *Core) File(reviewID, path string) (FileView, error) {
 
 // ReviewView — ревью целиком.
 type ReviewView struct {
-	AcceptanceDelivery string        `json:"acceptanceDelivery,omitempty"`
-	Completeness       *Completeness `json:"completeness,omitempty"`
+	AcceptanceProgress *AcceptanceProgress `json:"acceptanceProgress,omitempty"`
+	AcceptanceDelivery string              `json:"acceptanceDelivery,omitempty"`
+	Completeness       *Completeness       `json:"completeness,omitempty"`
 
 	ID          string     `json:"id"`
 	Title       string     `json:"title"`
@@ -1154,6 +1165,9 @@ func (c *Core) reviewView(r *Review) ReviewView {
 	}
 	rv.AgentLost = !r.Agent && c.count(r, CommentWorking) > 0
 	rv.Accepted = c.allDone(r) && len(rv.DiskChanged) == 0
+	if c.filesDone(r) && len(rv.DiskChanged) == 0 {
+		rv.AcceptanceProgress = r.acceptanceProgress
+	}
 	if rv.Accepted && rv.Agent && r.Session != "" {
 		if r.Open || slices.ContainsFunc(r.Notices, func(n Notice) bool { return n.Reason == NoticeAccepted }) {
 			rv.AcceptanceDelivery = "pending"

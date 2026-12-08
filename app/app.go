@@ -202,6 +202,7 @@ const usage = `duet — async review of agent work.
 
   duet web [review]   send pending file changes and open the review; outside an agent session, open the list
   duet web --files F...  find the task's review by its files, connect, send changes and open it
+  duet web --answer SELECTOR  review an exact chat answer (last, message ID or unique quote)
   duet config read-timeout [DURATION]  show or set the repository reading timeout
   duet plugin         register, list, remove or check a local VCS plugin
   duet stop           stop the background duet
@@ -216,6 +217,7 @@ Agent commands (see the duet skill):
   duet take           take new comments and messages now
   duet status         which review this session is connected to
   duet reviews [F...]  find reviews by task files, or list candidates in the current directory
+  duet answers         list completed answers in this chat
 `
 
 // Main — точка входа команды duet. Возвращает код выхода.
@@ -304,6 +306,8 @@ func Main(args []string, stdout, stderr io.Writer) int {
 			paths = append(paths, abs(w.Cwd, p))
 		}
 		err = cfg.textCmd("/api/agent/reviews", agent.WebReq{Who: w, Paths: paths}, stdout)
+	case "answers":
+		err = agent.ListChatAnswers(who(), stdout)
 	case "hook":
 		return cfg.hook(args, stdout, stderr)
 	case "wait":
@@ -330,7 +334,17 @@ func Main(args []string, stdout, stderr io.Writer) int {
 func (cfg Config) web(args []string, stdout io.Writer) error {
 	w := who()
 	q := agent.WebReq{Who: w}
-	if len(args) > 0 && args[0] == "--files" {
+	var answer *agent.ChatReq
+	if len(args) > 0 && args[0] == "--answer" {
+		if len(args) != 2 || args[1] == "" || w.Session == "" {
+			return errors.New("usage: duet web --answer last|<message ID>|<unique quote> (from an agent session)")
+		}
+		var err error
+		answer, err = agent.ChatFromHistory(w, args[1])
+		if err != nil {
+			return err
+		}
+	} else if len(args) > 0 && args[0] == "--files" {
 		if len(args) < 2 || w.Session == "" {
 			return errors.New("usage: duet web --files <task file>... (from an agent session)")
 		}
@@ -352,7 +366,12 @@ func (cfg Config) web(args []string, stdout io.Writer) error {
 	link := URL(port) + "/"
 	if w.Session != "" {
 		var out struct{ Review string }
-		if err := post(cfg.reviewClient(), port, "/api/agent/web", q, &out); err != nil {
+		if answer != nil {
+			err = post(cfg.reviewClient(), port, "/api/agent/chat-answer", answer, &out)
+		} else {
+			err = post(cfg.reviewClient(), port, "/api/agent/web", q, &out)
+		}
+		if err != nil {
 			return err
 		}
 		q.Review = out.Review

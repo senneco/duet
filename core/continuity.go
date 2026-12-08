@@ -18,7 +18,7 @@ func (c *Core) discussionPaths(target *Review) func(vcs.Workspace) []string {
 	}
 	var materials []material
 	for _, source := range c.s.Reviews {
-		if source == target {
+		if source == target || source.ChatAnswer != "" {
 			continue
 		}
 		var workspace vcs.Workspace
@@ -57,6 +57,8 @@ func (c *Core) discussionPaths(target *Review) func(vcs.Workspace) []string {
 func (c *Core) transferBlock(f *File) string {
 	source := c.s.Reviews[f.ReviewID]
 	switch {
+	case source.ChatAnswer != "":
+		return "файл открыт в отдельном ревью ответа чата"
 	case source.Editing:
 		return "закончите правку в открытом редакторе прежнего ревью"
 	case source.Stopping:

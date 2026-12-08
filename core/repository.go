@@ -31,6 +31,9 @@ type RepositoryProblem struct {
 }
 
 func (c *Core) repositoryDir(r *Review) string {
+	if r.ChatAnswer != "" {
+		return ""
+	}
 	if r.RepositoryDir != "" {
 		return r.RepositoryDir
 	}
@@ -303,6 +306,9 @@ func (c *Core) removeAcceptedNotices(r *Review) {
 		}
 	}
 	r.Notices = ns
+	if r.acceptanceProgress == nil || r.acceptanceProgress.Stage != "checking" {
+		c.acceptanceStage(r, "", "review-reopened")
+	}
 }
 
 // Один путь для web, done, stop и проверки перед полным принятием.
@@ -532,9 +538,12 @@ func (c *Core) recordRepositoryConflict(r *Review, path, other, reason string) e
 
 // Одинаковая защита для обеих точек выдачи сообщений.
 func (c *Core) validateAcceptedNotice(r *Review) error {
+	if r.queuedAcceptance != nil {
+		return nil
+	}
 	for _, n := range r.Notices {
 		if n.Reason == NoticeAccepted {
-			if _, err := c.finishCollected(r, nil, nil); err != nil {
+			if err := c.checkAcceptance(r); err != nil {
 				return err
 			}
 			if !c.allDone(r) || len(c.drifted(r)) > 0 {

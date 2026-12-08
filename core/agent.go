@@ -90,7 +90,7 @@ func (c *Core) attach(s Session, r *Review) error {
 	c.s.Sessions[s.ID] = &s
 	r.Agent, r.Session = true, s.ID
 	r.cancelBackgroundStop()
-	if s.Cwd != "" && r.RepositoryDir != s.Cwd {
+	if r.ChatAnswer == "" && s.Cwd != "" && r.RepositoryDir != s.Cwd {
 		r.RepositoryDir = s.Cwd
 		r.Completeness = &Completeness{Problems: []RepositoryProblem{{Code: "not-checked", Message: "проверка репозитория ещё не выполнена"}}}
 	}
@@ -220,7 +220,7 @@ func (c *Core) WriteCheck(sessionID, path string, track bool) error {
 	}
 	f, ok := c.s.Files[path]
 	mine := ok && f.ReviewID == r.ID
-	if !mine && !track {
+	if !mine && (!track || (r.ChatAnswer != "" && !ok)) {
 		return nil
 	}
 	if r.Editing {
@@ -228,8 +228,18 @@ func (c *Core) WriteCheck(sessionID, path string, track bool) error {
 	}
 	if ok && !mine {
 		reason := c.transferBlock(f)
+		pending := c.s.Reviews[f.ReviewID].pending()
+		if r.ChatAnswer != "" && reason == "" && (!isAccepted(f) || pending != nil && pending.touches(c, path)) {
+			reason = "файл ожидает ревью"
+		}
 		if reason != "" {
+			if r.ChatAnswer != "" {
+				return fmt.Errorf("файл %s, ревью %s: %s", path, f.ReviewID, reason)
+			}
 			return c.recordRepositoryConflict(r, path, f.ReviewID, reason)
+		}
+		if r.ChatAnswer != "" {
+			return nil
 		}
 	}
 	r.Busy = true
@@ -612,6 +622,15 @@ func (c *Core) deliver(sessionID string, queued bool) ([]AgentComment, []Notice,
 		}
 		return nil, nil, err
 	}
+	for _, n := range ns {
+		if n.Reason != NoticeAccepted {
+			continue
+		}
+		c.acceptanceStage(r, "sending", "ready")
+		if !queued {
+			c.acceptanceStage(r, "", "delivered")
+		}
+	}
 	c.changed(r.ID)
 	return cms, ns, nil
 }
@@ -629,12 +648,15 @@ func (c *Core) FinishQueuedAcceptance(sessionID, reviewID string, notice Notice,
 	}
 	r.queuedAcceptance = nil
 	if !delivered {
+		c.acceptanceStage(r, "", "queue-error")
+		c.acceptanceStage(r, "retrying", "")
 		return nil
 	}
 	for i, n := range r.Notices {
 		if n.Reason == NoticeAccepted && n.At.Equal(notice.At) {
 			r.Notices = slices.Delete(r.Notices, i, i+1)
 			r.AcceptedBy = sessionID
+			c.acceptanceStage(r, "", "delivered")
 			c.changed(r.ID)
 			return c.save()
 		}

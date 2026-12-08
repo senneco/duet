@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -56,11 +55,23 @@ func codexQueue(s core.Session, text string) error {
 	for k, v := range s.Env {
 		cmd.Env = append(cmd.Env, k+"="+v)
 	}
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("codex queue: %w: %s", err, strings.TrimSpace(string(out)))
+	return cmd.Run()
+}
+
+// Причина из процесса очереди для журнала. Вывод процесса может содержать
+// отправляемый текст, поэтому в диагностику он не попадает.
+func queueErrorReason(err error) string {
+	var exit *exec.ExitError
+	switch {
+	case errors.As(err, &exit):
+		return fmt.Sprintf("exit-%d", exit.ExitCode())
+	case errors.Is(err, exec.ErrNotFound), errors.Is(err, os.ErrNotExist):
+		return "command-not-found"
+	case errors.Is(err, os.ErrPermission):
+		return "permission"
+	default:
+		return fmt.Sprintf("%T", err)
 	}
-	return nil
 }
 
 func (s *Service) markerDir() string { return filepath.Join(s.Home, "sessions") }
@@ -166,7 +177,7 @@ func (s *Service) deliverCodex() {
 		s.core.SetBusy(se.ID, true) // сообщение начнёт ход агента
 		queueErr := s.Queue(se, delivery(se.Cwd, cms, ns))
 		if queueErr != nil {
-			log.Printf("wake codex %s: %v", se.ID, queueErr)
+			log.Printf("wake codex review=%s error=%s", se.Review, queueErrorReason(queueErr))
 			s.queueRetry[se.ID] = time.Now().Add(2 * time.Second)
 			s.core.SetBusy(se.ID, false)
 		}

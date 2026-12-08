@@ -11,6 +11,14 @@ duet is the owner's local review tool. The owner reads your files in the browser
 
 Talk to the owner and write files in the owner's language. duet writes to you in English.
 
+## Review an answer from this chat
+
+When the owner wants to review a particular reply or the last answer, the message itself is the material. A bare `duet web` or `duweb` immediately after a discussion whose result was your reply means the last completed answer. If the owner is asking to review prepared project files, use the file workflow below.
+
+- For the last answer, run `duet web --answer last`. For an earlier answer, use `duet web --answer '<message ID or unique exact quote>'`. The command reads the original Markdown from this chat and opens a separate review. Give the owner the returned link.
+- `duet answers` lists completed replies in this chat, with IDs and first lines. If the intended reply is ambiguous, ask which message the owner means. If the original is unavailable, say so. Never recreate a reply from memory, retype it, pass a paraphrase, or use a project file as a substitute.
+- Showing an answer authorizes no project edits. A question about a discrepancy calls for a comparison and an explanation. Change a review copy or project file only when the owner asks for that change. When answering review comments that only ask a question, reply in the thread.
+
 ## Repository reading timeout
 
 When the owner asks to set the repository reading timeout, run `duet config read-timeout DURATION` (for example, `duet config read-timeout 60s` for one minute) and report the value the command prints. If the duration is unclear, ask for it. To show the current value, run `duet config read-timeout`.
@@ -41,7 +49,7 @@ Pass the JSON as **one single-quoted argument** like this, not through a heredoc
 - Files already in the review need no resending: everything you change in them reaches the owner as your response by itself.
 - duet adds files you write with your edit tools inside your folder by itself. **Files you create or change with commands** (generators, `sed`, scripts) that are not in the review yet: send them with `duet submit`.
 
-## Open the current task for review
+## Open prepared files for review
 
 An owner's request `duet web` (or `duweb`) authorizes showing the prepared materials of the current task for review, including restoring the connection and sending missing edits. Complete that work yourself before opening the browser. Do not stop at an empty home page or ask the owner to find a review link that duet can find.
 
@@ -61,7 +69,7 @@ An unviewed response alone does not block another turn. Continue the owner's req
 When the owner sends comments, you get them as a `DUET:` message: id, file, the quoted text, and the whole thread. Then:
 
 1. Tell the owner in one short line which comments you took.
-2. Edit the files on disk directly.
+2. Apply the requested edits to the review files on disk. For a question, answer it in the thread.
 3. Answer **every** comment you took and finish:
 
 ```sh

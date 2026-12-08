@@ -44,6 +44,9 @@ func (s *Service) Web(q WebReq) (string, error) {
 	id := reviewID(q.Review)
 	if id == "" {
 		id = s.ReviewOf(q.Who.Session)
+		if len(q.Paths) > 0 && s.core.IsChatReview(id) {
+			id = ""
+		}
 	}
 	if id == "" {
 		matches := s.core.FindReviews(q.Paths, q.Who.Cwd)

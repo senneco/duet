@@ -356,6 +356,11 @@ func (c *Core) acceptedCheck(r *Review) {
 	if c.repositoryChecks[r.ID] {
 		return
 	}
+	if r.Agent && r.Session != "" && r.Busy && !r.Editing && c.filesDone(r) && len(c.drifted(r)) == 0 &&
+		(r.Open || slices.ContainsFunc(r.Notices, func(n Notice) bool { return n.Reason == NoticeAccepted })) &&
+		(r.acceptanceProgress == nil || r.acceptanceProgress.Stage == "waiting-agent") {
+		c.acceptanceStage(r, "waiting-agent", "ready")
+	}
 	if c.repositoryDir(r) != "" && (r.Busy || r.Editing) {
 		if !c.allDone(r) || len(c.drifted(r)) > 0 {
 			r.Open = true
@@ -364,7 +369,7 @@ func (c *Core) acceptedCheck(r *Review) {
 		return
 	}
 	if r.Open && c.filesDone(r) && !r.Editing && !r.Busy && c.repositoryDir(r) != "" {
-		if _, err := c.finishCollected(r, nil, nil); err != nil {
+		if err := c.checkAcceptance(r); err != nil {
 			r.Open = true
 			return
 		}
