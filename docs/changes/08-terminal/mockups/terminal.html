@@ -1,0 +1,937 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>duet в терминале — макет</title>
+<style>
+:root { --lh: 18px; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0d12; }
+body { display: flex; font: 13px/1.45 -apple-system, system-ui, sans-serif; }
+
+/* служебная панель — только для сравнения вариантов */
+#svc { width: 310px; flex: none; overflow: auto; padding: 14px 16px 30px; background: #f3f0e8; color: #222; box-sizing: border-box; }
+#svc h1 { font-size: 15px; margin: 0 0 6px; }
+#svc h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #777; margin: 16px 0 6px; }
+#svc p { margin: 6px 0; }
+#svc .seg { display: flex; flex-wrap: wrap; gap: 4px; }
+#svc .seg button { font: inherit; padding: 4px 9px; border: 1px solid #bbb; background: #fff; border-radius: 6px; cursor: pointer; }
+#svc .seg button.on { background: #222; color: #fff; border-color: #222; }
+#svc .note { background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: 8px 10px; margin-top: 8px; }
+#svc kbd { font: 12px/1 ui-monospace, Menlo, monospace; background: #fff; border: 1px solid #ccc; border-bottom-width: 2px; border-radius: 4px; padding: 1px 4px; }
+#svc ul { padding-left: 16px; margin: 4px 0; }
+#svc li { margin: 3px 0; }
+
+/* терминал */
+#term { position: relative; flex: 1; margin: 10px; border-radius: 10px; overflow: hidden; display: flex;
+  font: 13px/var(--lh) "JetBrains Mono", "SF Mono", Menlo, monospace; background: #1e1e2e; color: #cdd6f4;
+  box-shadow: 0 10px 40px rgba(0,0,0,.6); cursor: default; user-select: none; }
+#term .mono { white-space: pre; }
+
+/* сайдбар herdr */
+#side { width: 34ch; flex: none; background: #181825; padding: 6px 0; box-sizing: border-box; white-space: pre; overflow: hidden; }
+#side .row { padding: 0 1ch; height: var(--lh); overflow: hidden; }
+#side .hd { color: #6c7086; }
+#side .act { background: #313244; }
+#side .dim { color: #6c7086; }
+#side .ws { color: #89b4fa; }
+#side .ok { color: #a6e3a1; } #side .work { color: #f9e2af; }
+#side .duet { color: #f5c2e7; }
+#side .prefix { position: absolute; bottom: 6px; left: 1ch; color: #1e1e2e; background: #f5c2e7; padding: 0 1ch; }
+
+#main { flex: 1; display: flex; flex-direction: column; min-width: 0; padding: 4px; box-sizing: border-box; }
+#tabs { height: var(--lh); white-space: pre; margin: 0 0 4px; }
+#tabs span { padding: 0 1ch; color: #6c7086; }
+#tabs span.on { background: #313244; color: #cdd6f4; }
+#panes { flex: 1; display: flex; gap: 4px; min-height: 0; }
+.pane { position: relative; border: 1px solid #45475a; border-radius: 6px; min-width: 0; display: flex; flex-direction: column; padding-top: 6px; box-sizing: border-box; }
+.pane.focus { border-color: #cba6f7; }
+.pane > .ttl { position: absolute; top: -9px; left: 10px; background: #1e1e2e; padding: 0 1ch; color: #6c7086; white-space: pre; }
+.pane.focus > .ttl { color: #cba6f7; }
+#agent { flex: 45 1 0; padding: 6px 1ch 0; white-space: pre-wrap; overflow: hidden; }
+#agent .u { color: #a6adc8; } #agent .dot { color: #cdd6f4; } #agent .dim { color: #6c7086; }
+#agent .duetmsg { color: #f5c2e7; } #agent .link { color: #89b4fa; text-decoration: underline; }
+#agent .box { border-top: 1px solid #45475a; border-bottom: 1px solid #45475a; margin-top: 6px; }
+#duetpane { flex: 55 1 0; }
+.pane.full { flex: 1 1 0; }
+
+/* duet: своя программа */
+.dt { flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; }
+.dhead { height: var(--lh); white-space: pre; overflow: hidden; padding: 0 1ch; }
+.dbody { flex: 1; display: flex; min-height: 0; position: relative; }
+.tree { width: 26ch; flex: none; white-space: pre; overflow: hidden; border-right: 1px solid #313244; }
+.tree .tr { height: var(--lh); padding-left: 1ch; overflow: hidden; }
+.tree .tr.cur { background: #313244; }
+.tree .tr.open { color: #f5e0dc; font-weight: bold; }
+.tree .dir { color: #6c7086; }
+.tree .blk { color: #a6adc8; }
+.doc { flex: 1; min-width: 0; overflow: hidden; position: relative; }
+.r { height: var(--lh); white-space: pre; overflow: hidden; }
+.r .g { color: #45475a; }
+.r.cl { background: #262637; }
+.dstat { height: var(--lh); white-space: pre; overflow: hidden; display: flex; background: #181825; }
+.dcmd { height: var(--lh); white-space: pre; overflow: hidden; padding: 0 1ch; color: #a6adc8; }
+.dstat .md { padding: 0 1ch; background: #89b4fa; color: #1e1e2e; font-weight: bold; }
+.dstat .md.vis { background: #cba6f7; } .dstat .md.ins { background: #a6e3a1; }
+.dstat .sp { flex: 1; }
+.dstat .it { padding: 0 1ch; color: #a6adc8; }
+.dstat .rr { padding: 0 1ch; background: #f5c2e7; color: #1e1e2e; font-weight: bold; }
+
+/* символы текста */
+.h1 { color: #f5c2e7; font-weight: bold; }
+.h2 { color: #89b4fa; font-weight: bold; }
+.bul { color: #6c7086; }
+.add { background: rgba(166,227,161,.22); color: #d9f5d3; }
+.del { background: rgba(243,139,168,.25); color: #f5c4d1; }
+.oldt { color: #9399b2; }
+.gone { color: #e78aa3; }
+.sel { background: #585b70 !important; }
+.cur { background: #f5e0dc !important; color: #1e1e2e !important; }
+.bar-g { color: #a6e3a1 !important; } .bar-r { color: #f38ba8 !important; } .bar-o { color: #fab387 !important; }
+.card { color: #cdd6f4; }
+.card .cb { color: #fab387; }
+.card .cb.work { color: #f9e2af; } .card .cb.done { color: #a6e3a1; }
+.card .q { color: #9399b2; font-style: italic; }
+.caret { background: #f5e0dc; color: #1e1e2e; }
+.hit { background: rgba(249,226,175,.35); }
+
+.wk { position: absolute; left: 0; right: 0; bottom: calc(var(--lh) * 2); background: #181825; border-top: 1px solid #45475a; padding: 4px 1ch; white-space: pre; z-index: 3; }
+.wk b { color: #f5c2e7; }
+
+/* duet внутри nvim: тема tokyonight */
+.dt.nvim { background: #1a1b26; color: #c0caf5; }
+.dt.nvim .dhead { background: #16161e; color: #565f89; }
+.dt.nvim .tree { background: #16161e; border-right: 1px solid #101014; width: 28ch; }
+.dt.nvim .tree .tr.cur { background: #292e42; }
+.dt.nvim .tree .dir { color: #7aa2f7; }
+.dt.nvim .r.cl { background: #292e42; }
+.dt.nvim .r .g { color: #3b4261; }
+.dt.nvim .r .g.cn { color: #ff9e64; }
+.dt.nvim .h1, .dt.nvim .h2 { color: #7aa2f7; }
+.dt.nvim .mk { color: #bb9af7; }
+.dt.nvim .bul { color: #ff9e64; }
+.dt.nvim .add { background: none; color: #9ece6a; }
+.dt.nvim .del { background: none; color: #f7768e; text-decoration: line-through; }
+.dt.nvim .oldt { color: #f7768e; background: #2d202a; }
+.dt.nvim .virt { color: #565f89; font-style: italic; }
+.dt.nvim .dstat { background: #16161e; }
+.dt.nvim .dstat .md { background: #7aa2f7; color: #15161e; }
+.dt.nvim .dstat .md.vis { background: #bb9af7; } .dt.nvim .dstat .md.ins { background: #9ece6a; }
+.dt.nvim .dstat .it { color: #a9b1d6; background: #3b4261; margin-right: 1px; }
+.dt.nvim .dstat .rr { background: #ff9e64; }
+.dt.nvim .dcmd { background: #1a1b26; color: #c0caf5; }
+.dt.nvim .cur { background: #c0caf5 !important; color: #1a1b26 !important; }
+.dt.nvim .sel { background: #33467c !important; }
+.dt.nvim .card { color: #a9b1d6; } .dt.nvim .card .cb { color: #e0af68; }
+.dt.nvim .wk { background: #16161e; border-top-color: #3b4261; } .dt.nvim .wk b { color: #bb9af7; }
+
+/* окно правки: «твой nvim» */
+#editor { position: absolute; display: none; z-index: 10; background: #1a1b26; color: #c0caf5; border: 1px solid #7aa2f7; border-radius: 6px; flex-direction: column; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+#editor.inplace { border: none; border-radius: 0; box-shadow: none; }
+#editor .ettl { white-space: pre; overflow: hidden; padding: 0 1ch; color: #7aa2f7; height: var(--lh); background: #16161e; }
+#editor textarea { flex: 1; resize: none; border: 0; outline: 0; background: #1a1b26; color: #c0caf5; font: inherit; padding: 2px 1ch; caret-color: #c0caf5; }
+#editor .est { display: flex; white-space: pre; height: var(--lh); background: #16161e; }
+#editor .est .md { padding: 0 1ch; background: #7aa2f7; color: #15161e; font-weight: bold; }
+#editor .est .md.ins { background: #9ece6a; }
+#editor .est .it { padding: 0 1ch; color: #a9b1d6; }
+#editor .ecmd { height: var(--lh); white-space: pre; padding: 0 1ch; }
+#measure { position: absolute; visibility: hidden; white-space: pre; }
+</style>
+</head>
+<body>
+<div id="svc">
+  <h1>duet в терминале — макет</h1>
+  <p>Справа картинка терминала: слева сайдбар herdr, дальше агент и duet. Всё живое — жми клавиши, кликай мышью. Эта светлая панель только для сравнения вариантов.</p>
+
+  <h2>Чем сделан duet</h2>
+  <div class="seg" id="segProg">
+    <button data-v="own">Своя программа</button>
+    <button data-v="nvim">Внутри nvim</button>
+  </div>
+  <div class="note" id="noteProg"></div>
+
+  <h2>Где открывается в herdr</h2>
+  <div class="seg" id="segPlace">
+    <button data-v="split">Рядом с агентом</button>
+    <button data-v="over">Поверх агента</button>
+    <button data-v="tab">Своя вкладка</button>
+  </div>
+  <div class="note" id="notePlace"></div>
+
+  <h2>Что попробовать</h2>
+  <ul>
+    <li><kbd>Ctrl-b</kbd> <kbd>d</kbd> — из herdr открыть ревью этого агента, <kbd>q</kbd> — назад к агенту</li>
+    <li><kbd>j</kbd> <kbd>k</kbd> <kbd>h</kbd> <kbd>l</kbd>, <kbd>5j</kbd>, <kbd>gg</kbd> <kbd>G</kbd>, <kbd>zz</kbd>, <kbd>Ctrl-d</kbd> <kbd>Ctrl-u</kbd>, <kbd>w</kbd> <kbd>b</kbd> <kbd>0</kbd> <kbd>$</kbd>, <kbd>/</kbd> поиск</li>
+    <li><kbd>]c</kbd> <kbd>[c</kbd> — к следующей правке; <kbd>Enter</kbd> или <kbd>za</kbd> — «как было»; <kbd>zR</kbd> <kbd>zM</kbd> — раскрыть и свернуть всё</li>
+    <li><kbd>v</kbd> или <kbd>V</kbd> — выделить, <kbd>gc</kbd> — комментарий, <kbd>Enter</kbd> — сохранить</li>
+    <li>мышь: клик ставит курсор, протяжка выделяет, колесо крутит, клик по метке <span style="color:#2a2">▎</span> слева от правки — «как было»</li>
+    <li><kbd>␣</kbd> — меню: <kbd>a</kbd> принять файл, <kbd>s</kbd> отправить агенту, <kbd>e</kbd> править, <kbd>c</kbd> комментарий к файлу</li>
+    <li><kbd>Tab</kbd> — дерево ↔ текст, <kbd>-</kbd> — спрятать дерево</li>
+  </ul>
+  <p style="color:#777">Окно ответа <kbd>␣r</kbd> в макете не нарисовано — оно будет таким же, как текст, только с правками агента.</p>
+</div>
+
+<div id="term">
+  <div id="side"></div>
+  <div id="main"><div id="tabs"></div><div id="panes"></div></div>
+  <div id="editor"><div class="ettl"></div><textarea spellcheck="false"></textarea><div class="est"></div><div class="ecmd"></div></div>
+  <span id="measure">MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM</span>
+</div>
+
+<script>
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+// ---------- содержимое ревью ----------
+const FILES = [
+  { dir: 'docs/changes/08a/', name: 'proposal.md', st: 'chg', imp: '⇈',
+    agentBlocks: [['⇈', 'Как открывается'], ['↑', 'Правка']],
+    blocks: [
+      { k: 'same', t: 'h1', s: 'Терминальный duet' },
+      { k: 'same', t: 'h2', s: 'Зачем' },
+      { k: 'chg', t: 'p', s: 'Владелец работает в herdr и {+не хочет уходить в браузер+}. Ревью читается, комментируется и принимается прямо в терминале, {+рядом с агентом+}.',
+        old: 'Владелец работает в herdr и {-переключается в браузер, чтобы читать ревью-}. Ревью читается, комментируется и принимается прямо в терминале.' },
+      { k: 'same', t: 'h2', s: 'Что входит' },
+      { k: 'same', t: 'li', s: 'список ревью и дерево файлов со статусами;' },
+      { k: 'chg', t: 'li', s: 'правки в {+одну колонку+}, «как было» по {+Enter+} или клику;', old: 'правки в {-одну и две колонки-}, «как было» по {-клику-};' },
+      { k: 'same', t: 'li', s: 'принять файл ␣a;' },
+      { k: 'add', t: 'li', s: 'комментарии: выделить, gc, отправить ␣s;' },
+      { k: 'add', t: 'li', s: 'окно ответа агента ␣r.' },
+      { k: 'same', t: 'h2', s: 'Как открывается' },
+      { k: 'chg', t: 'p', s: 'В панели агента нажимаешь prefix+d, и duet открывается {+сразу на ревью этого агента+}. q — {+вернуться к агенту; ревью остаётся там, где ты его оставил+}.',
+        old: 'В панели агента нажимаешь prefix+d, и duet открывается {-на списке всех ревью-}. q — {-закрыть duet-}.' },
+      { k: 'gone', t: 'p', olds: ['Панель «Вид» с характером, палитрами и шрифтами переезжает в терминал целиком.', 'Две колонки показываются, если панель шире 160 символов.'] },
+      { k: 'same', t: 'h2', s: 'Клавиши' },
+      { k: 'same', t: 'p', s: 'Как в vim: j k h l, 5j, gg, G, zz, Ctrl-d, Ctrl-u, w, b, 0, $. v — выделить, V — выделить строки, gc — комментарий к выделенному. ]c и [c — к следующей и предыдущей правке. Tab — между деревом и текстом.' },
+      { k: 'same', t: 'h2', s: 'Мышь' },
+      { k: 'same', t: 'p', s: 'Клик ставит курсор, протяжка выделяет текст, колесо прокручивает. Клик по метке слева от правки показывает «как было». Клик по файлу в дереве открывает его.' },
+      { k: 'same', t: 'h2', s: 'Правка' },
+      { k: 'chg', t: 'p', s: '␣e открывает файл в редакторе владельца {+поверх duet+}: если есть nvim — в его nvim со всеми его настройками, {+как Ctrl-G в Claude Code+}. Сохранил и вышел — duet взял правку и показывает её.',
+        old: '␣e открывает {-окно правки duet с простым текстовым полем-}. Сохранил — duet взял правку.' },
+      { k: 'same', t: 'h2', s: 'Что не входит' },
+      { k: 'same', t: 'li', s: 'две колонки;' },
+      { k: 'same', t: 'li', s: 'панель «Вид»: в терминале свои цвета;' },
+      { k: 'add', t: 'li', s: 'светлая тема — пока терминал тёмный.' },
+      { k: 'same', t: 'h2', s: 'Сценарии' },
+      { k: 'same', t: 'p', s: 'КОГДА владелец стоит в панели агента и нажимает prefix+d, ТОГДА открывается ревью этого агента на файле, с которого начать.' },
+      { k: 'chg', t: 'p', s: 'КОГДА владелец выделил текст и нажал gc, ТОГДА {+карточка комментария появляется прямо под этим местом+}.', old: 'КОГДА владелец выделил текст и нажал gc, ТОГДА {-открывается окно комментария-}.' },
+      { k: 'same', t: 'p', s: 'КОГДА у агента готов ответ, ТОГДА в строке состояния и в сайдбаре herdr видно ␣r, а сам duet ничего не открывает.' },
+    ] },
+  { dir: 'docs/specs/', name: 'terminal.md', st: 'new', imp: '↑', blocks: [
+      { k: 'add', t: 'h1', s: 'Терминальный клиент' },
+      { k: 'add', t: 'p', s: 'Действующие требования появятся здесь после шага 8a: как открывается duet в herdr, клавиши, мышь, окно правки.' } ] },
+  { dir: 'docs/', name: 'roadmap.md', st: 'ok', blocks: [
+      { k: 'same', t: 'h1', s: 'Roadmap' },
+      { k: 'same', t: 'p', s: 'Шаг 8a — терминальный duet в herdr. Шаг 8b — комментарии. Шаг 8c — окно ответа.' } ] },
+  { dir: 'server/', name: 'README.md', st: 'chg', blocks: [
+      { k: 'same', t: 'h1', s: 'Сервер' },
+      { k: 'chg', t: 'p', s: 'Сервер отдаёт API {+веб-клиенту и терминальному клиенту+}.', old: 'Сервер отдаёт API {-веб-клиенту-}.' } ] },
+];
+const CARDS = [{ id: 1, file: 0, bi: 15, quote: 'Клик по метке слева', text: 'А можно, чтобы «как было» открывалось кликом по самому тексту, как в браузере?', st: 'не отправлен' }];
+
+// ---------- состояние ----------
+const S = {
+  prog: localStorage.getItem('m8:prog') || 'own',
+  place: localStorage.getItem('m8:place') || 'split',
+  focus: 'duet', duetOpen: true, tab: 2, prefix: false,
+  file: 0, treeFocus: false, treeCur: 2, showTree: true,
+  cur: { r: 0, c: 0 }, want: 0, top: 0, mode: 'n', anchor: null,
+  count: '', pend: '', leader: false, input: null, msg: '', search: '',
+  open: new Set(), agent: 'idle', answer: false, rows: [], H: 20, W: 40, cw: 8,
+  agentLog: [
+    ['u', '> отдай на ревью в duet\n\n'],
+    ['dot', '⏺ Отдал на ревью: 4 файла, начать с proposal.md.\n  '], ['link', 'http://duet.localhost/r/8a'], ['', '\n\n'],
+    ['dot', '⏺ Жду комментариев. Между заходами со мной\n  можно говорить как обычно.\n'],
+  ],
+};
+const LH = 18;
+
+// ---------- текст: разбор правок и перенос строк ----------
+function parse(s, base) {
+  const out = []; let m = '';
+  for (let i = 0; i < s.length; i++) {
+    if (s.startsWith('{+', i)) { m = 'add'; i++; continue; }
+    if (s.startsWith('{-', i)) { m = 'del'; i++; continue; }
+    if ((m === 'add' && s.startsWith('+}', i)) || (m === 'del' && s.startsWith('-}', i))) { m = ''; i++; continue; }
+    out.push({ ch: s[i], c: m, t: base });
+  }
+  return out;
+}
+const strip = (s) => s.replace(/\{[+-]|[+-]\}/g, '');
+const plainOf = (s) => s.replace(/\{-.*?-\}/g, '').replace(/\{\+|\+\}/g, '');
+function wrap(chars, W, first, cont) {
+  const rows = []; let line = first.slice();
+  const words = []; let w = [];
+  for (const x of chars) { w.push(x); if (x.ch === ' ') { words.push(w); w = []; } }
+  if (w.length) words.push(w);
+  for (const wd of words) {
+    const len = wd.length - (wd[wd.length - 1].ch === ' ' ? 1 : 0);
+    if (line.length + len > W && line.length > cont.length) { rows.push(line); line = cont.slice(); }
+    line.push(...wd);
+  }
+  rows.push(line);
+  return rows;
+}
+const P = (s, t) => [...s].map((ch) => ({ ch, c: '', t }));
+
+function prefixFor(b, nv) {
+  if (nv) {
+    if (b.t === 'h1') return [P('# ', 'mk'), P('', '')];
+    if (b.t === 'h2') return [P('## ', 'mk'), P('', '')];
+    if (b.t === 'li') return [P('- ', 'bul'), P('  ', '')];
+    return [[], []];
+  }
+  if (b.t === 'li') return [P('• ', 'bul'), P('  ', '')];
+  return [[], []];
+}
+
+function buildRows(W) {
+  const nv = S.prog === 'nvim';
+  const f = FILES[S.file]; const rows = []; let ln = 0;
+  const push = (r) => rows.push(r);
+  const cardsAt = (bi) => CARDS.filter((c) => c.file === S.file && c.bi === bi);
+  const addCards = (bi) => {
+    for (const c of cardsAt(bi)) cardRows(c, W).forEach((t) => push({ k: 'card', bi, card: c, chars: t }));
+    if (S.input && S.input.kind === 'comment' && S.input.bi === bi) cardRows({ id: '+', quote: S.input.quote, text: S.input.text, st: 'новый', edit: true }, W).forEach((t) => push({ k: 'card', bi, chars: t }));
+  };
+  addCards(-1);
+  f.blocks.forEach((b, bi) => {
+    const prev = f.blocks[bi - 1];
+    if (bi > 0 && !(b.t === 'li' && prev && prev.t === 'li')) { ln++; push({ k: 'blank', bi, chars: [], ln }); }
+    const [p1, p2] = prefixFor(b, nv);
+    const isOpen = S.open.has(bi);
+    if (b.k === 'gone') {
+      if (isOpen) b.olds.forEach((o, i) => wrap(parse('{-' + o + '-}', 'oldt'), W, p1, p2).forEach((ch, j) => push({ k: 'old', bi, chars: ch, first: i === 0 && j === 0, gone: true })));
+      else push({ k: 'gone', bi, first: true, chars: P(nv ? `▁▁ удалено ${b.olds.length} строки — za показать` : `╌╌ удалено: ${b.olds.length} абзаца ╌╌`, 'gone') });
+      addCards(bi);
+      return;
+    }
+    if (b.k === 'chg' && isOpen) wrap(parse(b.old, 'oldt'), W, p1, p2).forEach((ch, j) => push({ k: 'old', bi, chars: ch, first: j === 0 }));
+    ln++;
+    const base = b.t === 'h1' ? 'h1' : b.t === 'h2' ? 'h2' : '';
+    wrap(parse(b.s, base), W, p1, p2).forEach((ch, j) => push({ k: b.k, bi, chars: ch, first: j === 0, ln: j === 0 ? ln : null }));
+    addCards(bi);
+  });
+  return rows;
+}
+
+function cardRows(c, W) {
+  const w = Math.max(20, W - 2);
+  const st = c.st; const cls = st === 'в работе' || st === 'ожидает' ? 'cb work' : st === 'отвечен' ? 'cb done' : 'cb';
+  const head = `╭─ ${c.id} · ${st} `; const out = [];
+  out.push([...P(head, cls), ...P('─'.repeat(Math.max(0, w - head.length - 1)) + '╮', cls)]);
+  const body = (s, t) => wrap(P(s, t), w - 4, [], []).forEach((ln) => {
+    const pad = Math.max(0, w - 4 - ln.length);
+    out.push([...P('│ ', cls), ...ln, ...P(' '.repeat(pad) + ' │', cls)]);
+  });
+  if (c.quote) body('«' + (c.quote.length > 60 ? c.quote.slice(0, 58) + '…' : c.quote) + '»', 'q');
+  if (c.edit) {
+    const tx = c.text || '';
+    const lines = wrap([...P(tx, ''), { ch: ' ', c: '', t: 'caret' }], w - 4, [], []);
+    lines.forEach((ln) => { const pad = Math.max(0, w - 4 - ln.length); out.push([...P('│ ', cls), ...ln, ...P(' '.repeat(pad) + ' │', cls)]); });
+    const foot = '╰─ Enter сохранить · Esc отмена ';
+    out.push([...P(foot, cls), ...P('─'.repeat(Math.max(0, w - foot.length - 1)) + '╯', cls)]);
+  } else {
+    body(c.text, '');
+    out.push(P('╰' + '─'.repeat(w - 2) + '╯', cls));
+  }
+  return out.map((r) => [...P(' ', ''), ...r]);
+}
+
+// ---------- курсор ----------
+const nav = (r) => S.rows[r] && S.rows[r].k !== 'card';
+function clampCur() {
+  const n = S.rows.length;
+  if (S.cur.r >= n) S.cur.r = n - 1;
+  if (S.cur.r < 0) S.cur.r = 0;
+  if (!nav(S.cur.r)) { let r = S.cur.r; while (r > 0 && !nav(r)) r--; if (!nav(r)) { r = S.cur.r; while (r < n - 1 && !nav(r)) r++; } S.cur.r = r; }
+  const len = S.rows[S.cur.r] ? S.rows[S.cur.r].chars.length : 0;
+  S.cur.c = Math.max(0, Math.min(S.want, len - 1));
+}
+function moveRows(d) {
+  let r = S.cur.r;
+  for (let i = 0; i < Math.abs(d); i++) { let n = r + Math.sign(d); while (S.rows[n] && !nav(n)) n += Math.sign(d); if (!S.rows[n]) break; r = n; }
+  S.cur.r = r; clampCur();
+}
+function scrollToCur(force) {
+  const so = 3;
+  if (force === 'z') S.top = S.cur.r - Math.floor(S.H / 2);
+  else if (force === 't') S.top = S.cur.r - so;
+  else if (force === 'b') S.top = S.cur.r - S.H + 1 + so;
+  else {
+    if (S.cur.r < S.top + so) S.top = S.cur.r - so;
+    if (S.cur.r > S.top + S.H - 1 - so) S.top = S.cur.r - S.H + 1 + so;
+  }
+  S.top = Math.max(0, Math.min(S.top, Math.max(0, S.rows.length - S.H)));
+}
+const isSp = (ch) => !ch || ch === ' ';
+function wordFwd() {
+  let { r, c } = S.cur; const row = () => S.rows[r].chars;
+  c++;
+  while (true) {
+    const ch = row();
+    while (c < ch.length && !(isSp(ch[c - 1] && ch[c - 1].ch) && !isSp(ch[c].ch))) c++;
+    if (c < ch.length) break;
+    let n = r + 1; while (S.rows[n] && !nav(n)) n++;
+    if (!S.rows[n]) { c = ch.length - 1; break; }
+    r = n; c = 0; const c2 = S.rows[r].chars; while (c < c2.length && isSp(c2[c].ch)) c++; if (c < c2.length || !c2.length) break;
+  }
+  S.cur = { r, c: Math.max(0, c) }; S.want = S.cur.c;
+}
+function wordBack() {
+  let { r, c } = S.cur;
+  const back = () => { let n = r - 1; while (S.rows[n] && !nav(n)) n--; if (!S.rows[n]) return false; r = n; c = S.rows[r].chars.length; return true; };
+  c--;
+  while (true) {
+    const ch = S.rows[r].chars;
+    while (c >= 0 && isSp(ch[c] && ch[c].ch)) c--;
+    if (c < 0) { if (!back()) { c = 0; break; } c--; continue; }
+    while (c > 0 && !isSp(ch[c - 1].ch)) c--;
+    break;
+  }
+  S.cur = { r, c: Math.max(0, c) }; S.want = S.cur.c;
+}
+function selRange() {
+  if (!S.anchor) return null;
+  let a = S.anchor, b = S.cur;
+  if (a.r > b.r || (a.r === b.r && a.c > b.c)) [a, b] = [b, a];
+  if (S.mode === 'V') return { a: { r: a.r, c: 0 }, b: { r: b.r, c: 1e9 } };
+  return { a, b };
+}
+function inSel(r, c, sr) {
+  if (!sr) return false;
+  if (r < sr.a.r || r > sr.b.r) return false;
+  if (r === sr.a.r && c < sr.a.c) return false;
+  if (r === sr.b.r && c > sr.b.c) return false;
+  return true;
+}
+function selText() {
+  const sr = selRange(); if (!sr) return '';
+  let out = ''; let lastBi = null;
+  for (let r = sr.a.r; r <= sr.b.r; r++) {
+    const row = S.rows[r]; if (!row || row.k === 'card') continue;
+    const s = row.chars.map((x) => x.ch).join('');
+    const from = r === sr.a.r ? sr.a.c : 0, to = r === sr.b.r ? Math.min(sr.b.c + 1, s.length) : s.length;
+    if (out) out += lastBi === row.bi ? ' ' : '\n';
+    out += s.slice(from, to).replace(/^[•\-#]+ /, '').trim(); lastBi = row.bi;
+  }
+  return out.replace(/\s+/g, ' ').trim();
+}
+
+// ---------- отрисовка ----------
+function render() {
+  document.querySelectorAll('#svc .seg button').forEach((b) => b.classList.toggle('on', b.dataset.v === S.prog || b.dataset.v === S.place));
+  $('#noteProg').innerHTML = S.prog === 'own'
+    ? '<b>Своя программа.</b> Выглядит одинаково у всех и работает без nvim. Клавиши как в vim встроены. Твои настройки nvim (свои клавиши, тема, плагины) работают только в окне правки <kbd>␣e</kbd>: оно открывает твой редактор поверх duet, как <kbd>Ctrl-G</kbd> в Claude Code.'
+    : '<b>Внутри nvim.</b> duet — плагин nvim: <code>:Duet</code>. Работают все твои настройки, тема и плагины — и при чтении тоже. Править можно прямо тут, после <kbd>␣e</kbd>. Без nvim не работает, и выглядит как nvim, а не как duet: исходник markdown с <code>#</code> и <code>-</code>, номера строк, «как было» — серыми строками-призраками.';
+  $('#notePlace').innerHTML = {
+    split: '<b>Рядом с агентом.</b> Постоянный сплит: видно и агента, и ревью. Тесно: дерево можно спрятать <kbd>-</kbd>. Переход между ними — клик или <kbd>Ctrl-b</kbd> <kbd>h</kbd>/<kbd>l</kbd>.',
+    over: '<b>Поверх агента.</b> <kbd>Ctrl-b</kbd> <kbd>d</kbd> в панели агента — duet во всю ширину, <kbd>q</kbd> — снова агент. Ревью помнит, где ты остановился.',
+    tab: '<b>Своя вкладка.</b> duet живёт на отдельной вкладке herdr. <kbd>Ctrl-b</kbd> <kbd>d</kbd> — перейти на неё, <kbd>q</kbd> или <kbd>Ctrl-b</kbd> <kbd>1</kbd> — к агенту.',
+  }[S.place];
+
+  renderSide();
+  const showDuet = duetVisible(), showAgent = agentVisible();
+  $('#tabs').style.display = S.place === 'tab' ? '' : 'none';
+  $('#tabs').innerHTML = S.place === 'tab' ? `<span class="${S.tab === 1 ? 'on' : ''}">1 claude</span><span class="${S.tab === 2 ? 'on' : ''}">2 duet</span>` : '';
+  if (!showDuet) S.focus = 'agent';
+  if (!showAgent && showDuet) S.focus = 'duet';
+  const full = !(showDuet && showAgent);
+  let html = '';
+  if (showAgent) html += `<div class="pane ${full ? 'full' : ''} ${S.focus === 'agent' ? 'focus' : ''}" id="agentpane" style="${full ? '' : 'flex:45 1 0'}"><span class="ttl">claude · duet</span><div id="agent" class="mono"></div></div>`;
+  if (showDuet) html += `<div class="pane ${full ? 'full' : ''} ${S.focus === 'duet' ? 'focus' : ''}" id="duetpane"><span class="ttl">${S.prog === 'nvim' ? 'nvim · :Duet' : 'duet'}${S.place === 'over' ? ' · поверх агента · q — к агенту' : ''}</span>${duetHTML()}</div>`;
+  $('#panes').innerHTML = html;
+  if (showAgent) renderAgent();
+  if (showDuet) fillDoc();
+  placeEditor();
+}
+const duetVisible = () => S.duetOpen && (S.place === 'split' || (S.place === 'over') || (S.place === 'tab' && S.tab === 2));
+const agentVisible = () => S.place === 'split' || (S.place === 'over' && !S.duetOpen) || (S.place === 'tab' && S.tab === 1);
+
+function renderSide() {
+  const unsent = CARDS.filter((c) => c.st === 'не отправлен').length;
+  const work = CARDS.filter((c) => c.st === 'в работе').length;
+  const ds = S.answer ? 'ответ готов  ␣r' : work ? `в работе: ${work}` : unsent ? `не отправлено: ${unsent}` : 'ревью открыто';
+  const st = S.agent === 'work' ? '<span class="work">◐</span>' : '<span class="ok">●</span>';
+  $('#side').innerHTML = [
+    '<div class="row hd"> herdr</div>', '<div class="row"></div>',
+    '<div class="row hd"> SPACES</div>',
+    '<div class="row act"> <span class="ws">duet</span></div>',
+    '<div class="row"> superapp</div>', '<div class="row"> labyrint</div>',
+    '<div class="row"></div>', '<div class="row hd"> AGENTS</div>',
+    `<div class="row act"> ${st} <b>Шаг 8a: терминальный</b></div>`,
+    '<div class="row act">   <b>клиент duet</b></div>',
+    `<div class="row act">   <span class="duet">duet: ${ds}</span></div>`,
+    '<div class="row act">   <span class="ws">duet</span> <span class="dim">claude</span></div>',
+    '<div class="row"></div>',
+    '<div class="row"> <span class="ok">●</span> <b>Сборка релиза</b></div>',
+    '<div class="row">   <span class="ws">superapp</span> <span class="dim">codex</span></div>',
+    '<div class="row"></div>',
+    '<div class="row"> <span class="dim">○</span> <b>Лабиринт: уровни</b></div>',
+    '<div class="row">   <span class="ws">labyrint</span> <span class="dim">codex</span></div>',
+  ].join('') + (S.prefix ? '<span class="prefix">PREFIX</span>' : '');
+}
+
+function renderAgent() {
+  const el = $('#agent');
+  el.innerHTML = S.agentLog.map(([c, t]) => `<span class="${c}">${esc(t)}</span>`).join('') +
+    `<div class="box">&gt; <span style="background:${S.focus === 'agent' ? '#f5e0dc' : 'transparent'}"> </span></div><span class="dim">  ? for shortcuts</span>`;
+}
+
+function duetHTML() {
+  const nv = S.prog === 'nvim';
+  const f = FILES[S.file];
+  const acc = FILES.filter((x) => x.st === 'ok').length;
+  const head = nv ? ` duet://${f.dir}${f.name}` : ` <b style="color:#f5c2e7">duet</b>  Шаг 8a: терминальный клиент   <span style="color:#6c7086">принято ${acc} из ${FILES.length}</span>`;
+  const tree = S.showTree ? `<div class="tree">${treeHTML()}</div>` : '';
+  const mode = S.input && S.input.kind === 'comment' ? ['КОММЕНТАРИЙ', 'ins'] : S.mode === 'v' ? [nv ? 'VISUAL' : 'ВЫДЕЛЕНИЕ', 'vis'] : S.mode === 'V' ? [nv ? 'V-LINE' : 'СТРОКИ', 'vis'] : [nv ? 'NORMAL' : 'ЧТЕНИЕ', ''];
+  const ag = S.answer ? `<span class="rr">␣r ответ готов</span>` : `<span class="it">claude ${S.agent === 'work' ? 'работает' : 'свободен'}</span>`;
+  const pos = `<span class="it">${S.cur.r + 1}:${S.cur.c + 1}</span>`;
+  const stat = nv
+    ? `<span class="md ${mode[1]}">${mode[0]}</span><span class="it">duet</span><span class="it">${esc(f.name)} ${f.st === 'ok' ? '✓' : ''}</span><span class="sp"></span>${ag}<span class="it">markdown</span>${pos}`
+    : `<span class="md ${mode[1]}">${mode[0]}</span><span class="it">${esc(f.dir + f.name)}</span><span class="sp"></span>${ag}<span class="it">␣ меню</span>${pos}`;
+  let cmd = S.msg;
+  if (S.input && (S.input.kind === 'search' || S.input.kind === 'cmd')) cmd = (S.input.kind === 'search' ? '/' : ':') + esc(S.input.text) + '<span class="caret"> </span>';
+  else if (S.count || S.pend) cmd = `<span style="float:right">${esc(S.count + S.pend)}</span>` + (S.msg || '');
+  const wk = S.leader ? `<div class="wk"><b>a</b>  принять файл          <b>c</b>  комментарий ко всему файлу\n<b>s</b>  отправить агенту      <b>e</b>  править в редакторе\n<b>r</b>  открыть ответ агента  <b>Esc</b> закрыть</div>` : '';
+  return `<div class="dt ${S.prog}"><div class="dhead">${head}</div><div class="dbody">${tree}<div class="doc" id="doc"></div></div><div class="dstat">${stat}</div><div class="dcmd">${cmd}</div>${wk}</div>`;
+}
+
+function treeRows() {
+  const nv = S.prog === 'nvim';
+  const out = [];
+  if (nv) out.push({ html: '<span style="color:#7aa2f7"> duet · Шаг 8a</span>' }); else out.push({ html: '<span class="dir"> файлы</span>' });
+  const dirs = [['docs/', 0], ['changes/08a/', 1, 0], ['specs/', 1, 1], [null, 1, 2], ['server/', 0, 3]];
+  const mark = (f) => f.st === 'ok' ? '<span class="ok" style="color:#a6e3a1">✓</span>' : f.st === 'new' ? '<span style="color:#89b4fa">○</span>' : '<span style="color:#fab387">●</span>';
+  out.push({ html: `<span class="dir">${nv ? '▾ ' : ''}docs/</span>` });
+  const fileRow = (i, lv) => {
+    const f = FILES[i];
+    out.push({ file: i, html: `${'  '.repeat(lv)}${f.imp ? `<span style="color:#f38ba8">${f.imp}</span>` : ' '} ${mark(f)} ${esc(f.name)}`, open: i === S.file });
+    if (i === S.file && f.agentBlocks) f.agentBlocks.forEach(([imp, name]) => out.push({ jump: name, html: `${'  '.repeat(lv + 1)}<span class="blk">${imp} ${esc(name)}</span>` }));
+  };
+  out.push({ html: `  <span class="dir">${nv ? '▾ ' : ''}changes/08a/</span>` }); fileRow(0, 2);
+  out.push({ html: `  <span class="dir">${nv ? '▾ ' : ''}specs/</span>` }); fileRow(1, 2);
+  fileRow(2, 1);
+  out.push({ html: `<span class="dir">${nv ? '▾ ' : ''}server/</span>` }); fileRow(3, 1);
+  return out;
+}
+function treeHTML() {
+  const rows = treeRows(); S.tree = rows;
+  return rows.map((r, i) => `<div class="tr ${r.open ? 'open' : ''} ${S.treeFocus && i === S.treeCur ? 'cur' : ''}" data-t="${i}">${r.html}</div>`).join('');
+}
+
+function gutterW() { return S.prog === 'nvim' ? 7 : 3; }
+function fillDoc() {
+  const doc = $('#doc'); if (!doc) return;
+  S.cw = $('#measure').getBoundingClientRect().width / 100;
+  S.W = Math.max(20, Math.floor(doc.clientWidth / S.cw) - gutterW() - 1);
+  S.H = Math.max(5, Math.floor(doc.clientHeight / LH));
+  S.rows = buildRows(S.W);
+  clampCur(); scrollToCur();
+  const sr = S.mode !== 'n' ? selRange() : null;
+  const nv = S.prog === 'nvim';
+  let html = '';
+  for (let r = S.top; r < Math.min(S.rows.length, S.top + S.H); r++) {
+    const row = S.rows[r];
+    const isCur = r === S.cur.r && !S.treeFocus && S.focus === 'duet' && !(S.input && S.input.kind === 'comment');
+    // поля слева
+    let g;
+    const blk = FILES[S.file].blocks[row.bi];
+    const hasOld = blk && (blk.k === 'chg' || blk.k === 'gone');
+    if (nv) {
+      const sign = row.k === 'add' || row.k === 'own' ? '<span class="bar-g">┃</span>' : row.k === 'chg' ? '<span style="color:#7aa2f7">┃</span>' : row.k === 'old' ? '<span class="bar-r">┃</span>' : row.k === 'gone' ? '<span class="bar-r">▁</span>' : ' ';
+      const num = row.ln && row.k !== 'old' ? String(row.ln).padStart(3) : '   ';
+      g = `<span class="g" data-gut="1">${sign} <span class="g ${isCur ? 'cn' : ''}">${num}</span>  </span>`;
+    } else {
+      const bar = row.k === 'add' || row.k === 'chg' ? '<span class="bar-g">▎</span>' : row.k === 'old' ? '<span class="bar-r">▎</span>' : row.k === 'own' ? '<span class="bar-o">▎</span>' : ' ';
+      const dot = row.first && hasOld && row.k !== 'gone' ? `<span class="g">${S.open.has(row.bi) ? (row.k === 'old' ? '▾' : ' ') : '▸'}</span>` : ' ';
+      g = `<span class="g" data-gut="1">${dot}${bar} </span>`;
+    }
+    // текст отрезками одинакового вида
+    let txt = ''; let run = ''; let key = null;
+    const flush = () => { if (run) txt += `<span class="${key}">${esc(run)}</span>`; run = ''; };
+    const chars = row.chars.length ? row.chars : (isCur ? [{ ch: ' ', c: '', t: '' }] : []);
+    const hits = S.search && row.k !== 'card' ? findHits(row) : null;
+    chars.forEach((x, c) => {
+      let cls = [x.t, x.c].filter(Boolean);
+      if (row.k === 'old' && !x.c) cls.push('oldt');
+      if (hits && hits[c]) cls.push('hit');
+      if (sr && row.k !== 'card' && inSel(r, c, sr)) cls.push('sel');
+      if (isCur && c === S.cur.c) cls.push('cur');
+      const k = cls.join(' ');
+      if (k !== key) { flush(); key = k; }
+      run += x.ch;
+    });
+    flush();
+    if (isCur && row.chars.length && S.cur.c >= row.chars.length) txt += '<span class="cur"> </span>';
+    const virt = nv && row.k === 'chg' && row.first && !S.open.has(row.bi) ? '<span class="virt">  ● было иначе — za</span>' : '';
+    html += `<div class="r ${isCur && row.k !== 'card' ? 'cl' : ''} ${row.k === 'card' ? 'card' : ''}" data-r="${r}">${g}${txt}${virt}</div>`;
+  }
+  doc.innerHTML = html;
+}
+function findHits(row) {
+  const s = row.chars.map((x) => x.ch).join('').toLowerCase(); const q = S.search.toLowerCase();
+  if (!q) return null; const h = []; let i = s.indexOf(q);
+  while (i >= 0) { for (let j = 0; j < q.length; j++) h[i + j] = true; i = s.indexOf(q, i + 1); }
+  return h;
+}
+
+// ---------- окно правки ----------
+function sourceOf(f) {
+  const lines = [];
+  f.blocks.forEach((b, i) => {
+    if (b.k === 'gone') return;
+    const prev = f.blocks[i - 1];
+    if (i > 0 && !(b.t === 'li' && prev && prev.t === 'li')) lines.push('');
+    const s = plainOf(b.s);
+    lines.push(b.t === 'h1' ? '# ' + s : b.t === 'h2' ? '## ' + s : b.t === 'li' ? '- ' + s : s);
+  });
+  return lines.join('\n');
+}
+function openEditor() {
+  const f = FILES[S.file];
+  const ed = $('#editor'); const ta = $('textarea', ed);
+  ta.value = sourceOf(f); S.editor = { mode: 'n', cmd: null, orig: ta.value, pend: '' };
+  ta.readOnly = true; ta.setSelectionRange(0, 0);
+  S.leader = false; render(); edStatus(); setTimeout(() => ta.focus(), 0);
+}
+function placeEditor() {
+  const ed = $('#editor');
+  if (!S.editor || !duetVisible()) { ed.style.display = 'none'; return; }
+  const pane = $('#duetpane'); const term = $('#term').getBoundingClientRect(); const p = pane.getBoundingClientRect();
+  const inplace = S.prog === 'nvim';
+  ed.classList.toggle('inplace', inplace);
+  const m = inplace ? 1 : 24;
+  Object.assign(ed.style, { display: 'flex', left: (p.left - term.left + m) + 'px', top: (p.top - term.top + (inplace ? 7 : m)) + 'px', width: (p.width - 2 * m) + 'px', height: (p.height - (inplace ? 8 : 2 * m)) + 'px' });
+  $('.ettl', ed).textContent = inplace ? ` duet://${FILES[S.file].dir}${FILES[S.file].name} [правка]` : ` nvim  ${FILES[S.file].dir}${FILES[S.file].name}  · твой nvim, твои настройки · :wq — назад в duet`;
+}
+function edStatus() {
+  const ed = $('#editor'); const E = S.editor; if (!E) return;
+  const ta = $('textarea', ed);
+  const mod = ta.value !== E.orig ? ' [+]' : '';
+  const pre = ta.value.slice(0, ta.selectionStart); const ln = pre.split('\n').length; const col = pre.length - pre.lastIndexOf('\n');
+  $('.est', ed).innerHTML = `<span class="md ${E.mode === 'i' ? 'ins' : ''}">${E.mode === 'i' ? 'INSERT' : 'NORMAL'}</span><span class="it">${esc(FILES[S.file].name)}${mod}</span><span style="flex:1"></span><span class="it">markdown</span><span class="it">${ln}:${col}</span>`;
+  $('.ecmd', ed).innerHTML = E.cmd !== null ? ':' + esc(E.cmd) + '<span class="caret"> </span>' : E.mode === 'i' ? '-- INSERT --' : esc(E.msg || '');
+}
+function closeEditor(save) {
+  const ta = $('#editor textarea'); const f = FILES[S.file];
+  if (save && ta.value !== S.editor.orig) {
+    const old = f.blocks; const nb = [];
+    ta.value.split('\n').forEach((line) => {
+      if (!line.trim()) return;
+      let t = 'p', s = line;
+      if (line.startsWith('## ')) { t = 'h2'; s = line.slice(3); } else if (line.startsWith('# ')) { t = 'h1'; s = line.slice(2); } else if (line.startsWith('- ')) { t = 'li'; s = line.slice(2); }
+      const same = old.find((b) => b.k !== 'gone' && b.t === t && plainOf(b.s) === s);
+      nb.push(same || { k: 'own', t, s });
+    });
+    CARDS.forEach((c) => { if (c.file === S.file) { const b = old[c.bi]; c.bi = nb.indexOf(b); } });
+    f.blocks = nb; f.st = 'chg'; S.open.clear();
+    S.msg = 'Правка сохранена. duet показывает её как твою правку (оранжевая метка слева).';
+  } else S.msg = save ? 'Без изменений.' : 'Правка отменена.';
+  S.editor = null; $('#editor textarea').blur(); render();
+}
+function editorKey(e) {
+  const E = S.editor; const ta = $('#editor textarea');
+  if (E.mode === 'i') {
+    if (e.key === 'Escape') { e.preventDefault(); E.mode = 'n'; ta.readOnly = true; edStatus(); }
+    else setTimeout(edStatus, 0);
+    return;
+  }
+  e.preventDefault();
+  if (E.cmd !== null) {
+    if (e.key === 'Enter') {
+      const c = E.cmd.trim(); E.cmd = null;
+      if (c === 'wq' || c === 'x' || c === 'w') { closeEditor(true); return; }
+      if (c === 'q!') { closeEditor(false); return; }
+      if (c === 'q') { if (ta.value !== E.orig) E.msg = 'E37: No write since last change (add ! to override)'; else { closeEditor(false); return; } }
+      else E.msg = 'E492: Not an editor command: ' + c;
+    } else if (e.key === 'Escape') E.cmd = null;
+    else if (e.key === 'Backspace') E.cmd = E.cmd.slice(0, -1);
+    else if (e.key.length === 1) E.cmd += e.key;
+    edStatus(); return;
+  }
+  const v = ta.value; let p = ta.selectionStart;
+  const lineStart = (i) => v.lastIndexOf('\n', i - 1) + 1;
+  const lineEnd = (i) => { const j = v.indexOf('\n', i); return j < 0 ? v.length : j; };
+  const k = e.key;
+  if (E.pend === 'Z' && k === 'Z') { closeEditor(true); return; }
+  if (E.pend === 'g' && k === 'g') { p = 0; }
+  E.pend = '';
+  if (k === 'i' || k === 'a' || k === 'o') {
+    E.mode = 'i'; ta.readOnly = false;
+    if (k === 'a') p = Math.min(p + 1, v.length);
+    if (k === 'o') { const le = lineEnd(p); ta.value = v.slice(0, le) + '\n' + v.slice(le); p = le + 1; }
+    E.msg = '';
+  } else if (k === ':') E.cmd = '';
+  else if (k === 'Z' || k === 'g') E.pend = k;
+  else if (k === 'G') p = lineStart(v.length);
+  else if (k === 'h') p = Math.max(lineStart(p), p - 1);
+  else if (k === 'l') p = Math.min(lineEnd(p), p + 1);
+  else if (k === 'j' || k === 'k') {
+    const col = p - lineStart(p);
+    if (k === 'j') { const ne = lineEnd(p); if (ne < v.length) { const s = ne + 1; p = Math.min(s + col, lineEnd(s)); } }
+    else { const ls = lineStart(p); if (ls > 0) { const s = lineStart(ls - 1); p = Math.min(s + col, ls - 1); } }
+  } else if (k === 'x') { if (p < lineEnd(p)) ta.value = v.slice(0, p) + v.slice(p + 1); }
+  else if (k === 'Escape') E.msg = '';
+  ta.setSelectionRange(p, p);
+  const line = ta.value.slice(0, p).split('\n').length; ta.scrollTop = Math.max(0, (line - 8) * LH);
+  edStatus();
+}
+
+// ---------- действия duet ----------
+function toggleOld(bi) {
+  const b = FILES[S.file].blocks[bi];
+  if (!b || (b.k !== 'chg' && b.k !== 'gone')) return false;
+  const pinned = CARDS.some((c) => c.file === S.file && c.bi === bi);
+  if (S.open.has(bi)) S.open.delete(bi); else S.open.add(bi);
+  return !pinned || true;
+}
+function acceptFile() {
+  const f = FILES[S.file];
+  if (f.st === 'ok') { S.msg = 'Файл уже принят.'; return; }
+  f.blocks = f.blocks.filter((b) => b.k !== 'gone').map((b) => ({ k: 'same', t: b.t, s: plainOf(b.s) }));
+  CARDS.forEach((c) => { if (c.file === S.file && c.bi >= f.blocks.length) c.bi = f.blocks.length - 1; });
+  f.st = 'ok'; S.open.clear();
+  const acc = FILES.filter((x) => x.st === 'ok').length;
+  S.msg = `Файл принят. Принято ${acc} из ${FILES.length}.`;
+}
+function send() {
+  const un = CARDS.filter((c) => c.st === 'не отправлен');
+  if (!un.length) { S.msg = 'Нечего отправлять: нет неотправленных комментариев.'; return; }
+  un.forEach((c) => (c.st = 'в работе'));
+  S.agent = 'work';
+  S.agentLog.push(['duetmsg', `\nDUET: ${un.length} new comment${un.length > 1 ? 's' : ''} in review 8a.\n`], ['dot', `⏺ Беру комментарии: ${un.map((c) => c.id).join(', ')}.`], ['', '\n'], ['dim', '  ✻ Работаю…\n']);
+  S.msg = `Отправлено: ${un.length}. Читай дальше — агент уже работает.`;
+  setTimeout(() => {
+    un.forEach((c) => (c.st = 'отвечен'));
+    S.agent = 'idle'; S.answer = true;
+    S.agentLog.push(['dot', '\n⏺ Ответил в duet. Поправил proposal.md.'], ['', '\n']);
+    S.msg = 'Агент ответил: ␣r — открыть ответ, когда будешь готов.';
+    render();
+  }, 3500);
+}
+function startComment(whole) {
+  if (whole) { S.input = { kind: 'comment', bi: -1, quote: '', text: '' }; S.mode = 'n'; S.anchor = null; return; }
+  const sr = selRange();
+  if (!sr) { S.msg = 'Сначала выдели текст: v или мышью.'; return; }
+  const quote = selText(); const bi = S.rows[sr.b.r].bi;
+  S.input = { kind: 'comment', bi, quote, text: '' };
+  S.mode = 'n'; S.anchor = null;
+}
+function saveComment() {
+  const I = S.input; if (!I.text.trim()) { S.input = null; S.msg = 'Пустой комментарий не сохранён.'; return; }
+  const id = Math.max(0, ...CARDS.map((c) => c.id)) + 1;
+  CARDS.push({ id, file: S.file, bi: I.bi, quote: I.quote, text: I.text.trim(), st: 'не отправлен' });
+  S.input = null; S.msg = `Комментарий ${id} сохранён. ␣s — отправить агенту.`;
+}
+function openFile(i) {
+  if (i === S.file) return;
+  S.file = i; S.open.clear(); S.cur = { r: 0, c: 0 }; S.want = 0; S.top = 0; S.mode = 'n'; S.anchor = null;
+}
+function jumpHeading(name) {
+  const bi = FILES[S.file].blocks.findIndex((b) => b.t === 'h2' && plainOf(b.s) === name);
+  const r = S.rows.findIndex((x) => x.bi === bi && x.k !== 'blank');
+  if (r >= 0) { S.cur = { r, c: 0 }; S.want = 0; S.treeFocus = false; render(); scrollToCur('t'); render(); }
+}
+function nextChange(d) {
+  let r = S.cur.r + d;
+  while (S.rows[r]) { const x = S.rows[r]; if (x.first && ['chg', 'add', 'gone', 'own'].includes(x.k) && !(d > 0 && x.bi === S.rows[S.cur.r].bi) && !(x.k === 'add' && S.rows[r - 1] && S.rows[r - 1].k === 'add')) { S.cur = { r, c: 0 }; S.want = 0; return; } r += d; }
+  S.msg = d > 0 ? 'Дальше правок нет.' : 'Выше правок нет.';
+}
+function closeDuet() {
+  if (S.place === 'tab') { S.tab = 1; S.focus = 'agent'; return; }
+  S.duetOpen = false; S.focus = 'agent';
+}
+function openDuet() {
+  if (S.place === 'tab') { S.tab = 2; } S.duetOpen = true; S.focus = 'duet';
+}
+
+// ---------- клавиши ----------
+document.addEventListener('keydown', (e) => {
+  if (e.metaKey) return;
+  if (S.editor) { editorKey(e); return; }
+  const k = e.key;
+  if (e.ctrlKey && k === 'b') { e.preventDefault(); S.prefix = true; render(); return; }
+  if (S.prefix) {
+    e.preventDefault(); S.prefix = false;
+    if (k === 'd') openDuet();
+    else if (k === 'h' && S.place === 'split') S.focus = 'agent';
+    else if (k === 'l' && S.place === 'split' && S.duetOpen) S.focus = 'duet';
+    else if (k === '1' && S.place === 'tab') { S.tab = 1; S.focus = 'agent'; }
+    else if (k === '2' && S.place === 'tab') { S.tab = 2; S.focus = 'duet'; }
+    render(); return;
+  }
+  if (S.focus !== 'duet' || !duetVisible()) return;
+  e.preventDefault();
+  if (S.input) { inputKey(e); render(); return; }
+  if (S.leader) {
+    S.leader = false;
+    if (k === 'a') acceptFile();
+    else if (k === 's') send();
+    else if (k === 'c') startComment(true);
+    else if (k === 'e') { openEditor(); return; }
+    else if (k === 'r') S.msg = S.answer ? 'Здесь откроется окно ответа (шаг 8c): правки агента поверх текста и его ответы на комментарии.' : 'Ответа агента пока нет.';
+    render(); return;
+  }
+  S.msg = '';
+  if (S.treeFocus) { treeKey(e); render(); return; }
+  docKey(e); render();
+});
+function inputKey(e) {
+  const I = S.input; const k = e.key;
+  if (k === 'Escape') { S.input = null; if (I.kind === 'comment') S.msg = 'Комментарий отменён.'; return; }
+  if (k === 'Enter') {
+    if (I.kind === 'comment') saveComment();
+    else if (I.kind === 'search') { S.search = I.text; S.input = null; searchNext(1, true); }
+    else if (I.kind === 'cmd') { S.input = null; const c = I.text.trim(); if (c === 'q') closeDuet(); else if (/^\d+$/.test(c)) { S.cur.r = +c - 1; clampCur(); } else S.msg = 'Неизвестная команда: ' + c; }
+    return;
+  }
+  if (k === 'Backspace') { I.text = I.text.slice(0, -1); if (!I.text && I.kind !== 'comment') S.input = null; return; }
+  if (k.length === 1 && !e.ctrlKey) I.text += k;
+}
+document.addEventListener('paste', (e) => { if (S.input) { S.input.text += e.clipboardData.getData('text'); e.preventDefault(); render(); } });
+function searchNext(d, fromHere) {
+  const q = S.search.toLowerCase(); if (!q) return;
+  const n = S.rows.length;
+  for (let i = fromHere ? 0 : 1; i <= n; i++) {
+    const r = (S.cur.r + d * i + n * 2) % n; const row = S.rows[r]; if (!nav(r)) continue;
+    const s = row.chars.map((x) => x.ch).join('').toLowerCase();
+    let c = -1;
+    if (i === 0) c = s.indexOf(q, S.cur.c + 1); else c = d > 0 ? s.indexOf(q) : s.lastIndexOf(q);
+    if (c >= 0) { S.cur = { r, c }; S.want = c; return; }
+  }
+  S.msg = 'Не найдено: ' + S.search;
+}
+function treeKey(e) {
+  const k = e.key; const rows = S.tree || treeRows();
+  const step = (d) => { let i = S.treeCur + d; while (rows[i] && rows[i].file === undefined && rows[i].jump === undefined) i += d; if (rows[i]) S.treeCur = i; };
+  if (k === 'j' || k === 'ArrowDown') step(1);
+  else if (k === 'k' || k === 'ArrowUp') step(-1);
+  else if (k === 'Enter' || k === 'l' || k === 'o') { const r = rows[S.treeCur]; if (r.file !== undefined) { openFile(r.file); S.treeFocus = false; } else if (r.jump) { jumpHeading(r.jump); } }
+  else if (k === 'Tab' || k === 'Escape') S.treeFocus = false;
+  else if (k === '-') { S.showTree = false; S.treeFocus = false; }
+  else if (k === 'q') closeDuet();
+  else if (k === ' ') S.leader = true;
+}
+function docKey(e) {
+  const k = e.key;
+  if (e.ctrlKey) {
+    const half = Math.floor(S.H / 2);
+    if (k === 'd') { S.top += half; moveRows(half); }
+    else if (k === 'u') { S.top -= half; moveRows(-half); }
+    else if (k === 'e') { S.top++; if (S.cur.r < S.top + 3) moveRows(1); }
+    else if (k === 'y') { S.top--; if (S.cur.r > S.top + S.H - 4) moveRows(-1); }
+    else if (k === 'f') { S.top += S.H - 2; moveRows(S.H - 2); }
+    else if (k === 'b') { S.top -= S.H - 2; moveRows(-(S.H - 2)); }
+    S.top = Math.max(0, S.top); return;
+  }
+  if (/^[1-9]$/.test(k) || (k === '0' && S.count)) { S.count += k; return; }
+  const n = Math.max(1, +S.count || 1); const hadCount = !!S.count; S.count = '';
+  if (S.pend) {
+    const p = S.pend + k; S.pend = '';
+    if (p === 'gg') { S.cur.r = hadCount ? n - 1 : 0; S.want = 0; clampCur(); }
+    else if (p === 'gc') startComment(false);
+    else if (p === 'zz') { render(); scrollToCur('z'); }
+    else if (p === 'zt') { render(); scrollToCur('t'); }
+    else if (p === 'zb') { render(); scrollToCur('b'); }
+    else if (p === 'za' || p === 'zo' || p === 'zc') { toggleOld(S.rows[S.cur.r].bi); }
+    else if (p === 'zR') { FILES[S.file].blocks.forEach((b, i) => { if (b.k === 'chg' || b.k === 'gone') S.open.add(i); }); }
+    else if (p === 'zM') { S.open.clear(); }
+    else if (p === ']c') { for (let i = 0; i < n; i++) nextChange(1); }
+    else if (p === '[c') { for (let i = 0; i < n; i++) nextChange(-1); }
+    return;
+  }
+  switch (k) {
+    case 'j': case 'ArrowDown': moveRows(n); break;
+    case 'k': case 'ArrowUp': moveRows(-n); break;
+    case 'h': case 'ArrowLeft': S.cur.c = Math.max(0, S.cur.c - n); S.want = S.cur.c; break;
+    case 'l': case 'ArrowRight': S.cur.c = Math.min(Math.max(0, S.rows[S.cur.r].chars.length - 1), S.cur.c + n); S.want = S.cur.c; break;
+    case 'w': for (let i = 0; i < n; i++) wordFwd(); break;
+    case 'b': for (let i = 0; i < n; i++) wordBack(); break;
+    case '0': S.cur.c = 0; S.want = 0; break;
+    case '^': S.cur.c = Math.max(0, S.rows[S.cur.r].chars.findIndex((x) => x.ch !== ' ')); S.want = S.cur.c; break;
+    case '$': S.cur.c = Math.max(0, S.rows[S.cur.r].chars.length - 1); S.want = 1e9; break;
+    case 'G': S.cur.r = hadCount ? n - 1 : S.rows.length - 1; clampCur(); break;
+    case 'g': case 'z': case ']': case '[': S.pend = k; break;
+    case 'H': S.cur.r = S.top + 3; clampCur(); break;
+    case 'L': S.cur.r = S.top + S.H - 4; clampCur(); break;
+    case 'M': S.cur.r = S.top + Math.floor(S.H / 2); clampCur(); break;
+    case '}': { let r = S.cur.r + 1; while (S.rows[r] && S.rows[r].k !== 'blank') r++; S.cur.r = Math.min(r, S.rows.length - 1); clampCur(); break; }
+    case '{': { let r = S.cur.r - 1; while (r > 0 && S.rows[r].k !== 'blank') r--; S.cur.r = Math.max(0, r); clampCur(); break; }
+    case 'Enter': if (!toggleOld(S.rows[S.cur.r].bi)) S.msg = 'Здесь нет «как было»: это не правка.'; break;
+    case 'v': if (S.mode === 'v') { S.mode = 'n'; S.anchor = null; } else { S.mode = 'v'; S.anchor = S.anchor || { ...S.cur }; } break;
+    case 'V': if (S.mode === 'V') { S.mode = 'n'; S.anchor = null; } else { S.mode = 'V'; S.anchor = S.anchor || { ...S.cur }; } break;
+    case 'y': if (S.mode !== 'n') { navigator.clipboard && navigator.clipboard.writeText(selText()).catch(() => {}); S.msg = 'Скопировано.'; S.mode = 'n'; S.anchor = null; } break;
+    case 'Escape': S.mode = 'n'; S.anchor = null; S.search = ''; break;
+    case ' ': S.leader = true; break;
+    case 'Tab': if (!S.showTree) S.showTree = true; S.treeFocus = true; { const rows = treeRows(); const i = rows.findIndex((r) => r.open); S.treeCur = i < 0 ? 1 : i; } break;
+    case '-': S.showTree = !S.showTree; break;
+    case 'q': closeDuet(); break;
+    case '/': S.input = { kind: 'search', text: '' }; break;
+    case ':': S.input = { kind: 'cmd', text: '' }; break;
+    case 'n': searchNext(1); break;
+    case 'N': searchNext(-1); break;
+    case 'i': case 'a': case 'o': case 'x': case 'd': case 'p':
+      S.msg = S.prog === 'nvim' ? 'Буфер только для чтения. ␣e — править.' : 'Текст тут не правится. ␣e — открыть в твоём редакторе.'; break;
+  }
+}
+
+// ---------- мышь ----------
+let drag = null;
+function hitDoc(e) {
+  const rowEl = e.target.closest('.r'); if (!rowEl) return null;
+  const r = +rowEl.dataset.r; const rect = rowEl.getBoundingClientRect();
+  const c = Math.floor((e.clientX - rect.left) / S.cw) - gutterW();
+  return { r, c, gut: c < 0 };
+}
+$('#panes').addEventListener('mousedown', (e) => {
+  if (S.editor) return;
+  const pane = e.target.closest('.pane');
+  if (pane) S.focus = pane.id === 'agentpane' ? 'agent' : 'duet';
+  const tr = e.target.closest('.tr');
+  if (tr) {
+    const i = +tr.dataset.t; const row = (S.tree || [])[i];
+    if (row && row.file !== undefined) { openFile(row.file); S.treeFocus = false; }
+    else if (row && row.jump) { jumpHeading(row.jump); return; }
+    render(); return;
+  }
+  const h = hitDoc(e);
+  if (h && S.rows[h.r]) {
+    S.treeFocus = false; S.leader = false;
+    const row = S.rows[h.r];
+    if (h.gut || row.k === 'gone') { toggleOld(row.bi); render(); return; }
+    if (row.k === 'card') { render(); return; }
+    if (S.input && S.input.kind === 'comment') { render(); return; }
+    S.cur = { r: h.r, c: Math.max(0, Math.min(h.c, row.chars.length - 1)) }; S.want = S.cur.c;
+    S.mode = 'n'; S.anchor = null; drag = { r: S.cur.r, c: S.cur.c, moved: false };
+  }
+  render();
+});
+document.addEventListener('mousemove', (e) => {
+  if (!drag || !(e.buttons & 1)) { drag = null; return; }
+  const h = hitDoc(e); if (!h || !S.rows[h.r] || S.rows[h.r].k === 'card') return;
+  if (!drag.moved && h.r === drag.r && h.c === drag.c) return;
+  drag.moved = true; S.mode = 'v'; S.anchor = { r: drag.r, c: drag.c };
+  S.cur = { r: h.r, c: Math.max(0, Math.min(h.c, S.rows[h.r].chars.length - 1)) }; S.want = S.cur.c;
+  render();
+});
+document.addEventListener('mouseup', () => { if (drag && drag.moved) S.msg = 'Выделено. gc — комментарий, y — копировать.'; drag = null; render(); });
+$('#panes').addEventListener('wheel', (e) => {
+  if (!e.target.closest('#doc')) return;
+  e.preventDefault();
+  const d = Math.sign(e.deltaY) * 3; S.top = Math.max(0, Math.min(S.top + d, S.rows.length - S.H));
+  if (S.cur.r < S.top + 3) moveRows(S.top + 3 - S.cur.r); if (S.cur.r > S.top + S.H - 4) moveRows(S.top + S.H - 4 - S.cur.r);
+  fillDocKeepTop();
+}, { passive: false });
+function fillDocKeepTop() { const t = S.top; render(); if (S.top !== t) { S.top = t; } }
+
+// ---------- переключатели вариантов ----------
+document.querySelectorAll('#segProg button').forEach((b) => b.onclick = () => { S.prog = b.dataset.v; localStorage.setItem('m8:prog', S.prog); if (S.editor) closeEditor(false); b.blur(); render(); });
+document.querySelectorAll('#segPlace button').forEach((b) => b.onclick = () => { S.place = b.dataset.v; localStorage.setItem('m8:place', S.place); S.duetOpen = true; S.tab = 2; S.focus = 'duet'; b.blur(); render(); });
+$('#editor textarea').addEventListener('click', () => setTimeout(edStatus, 0));
+window.addEventListener('resize', render);
+document.fonts && document.fonts.ready.then(render);
+render();
+</script>
+</body>
+</html>
