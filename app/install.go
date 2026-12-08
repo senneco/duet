@@ -128,13 +128,15 @@ func installCodex(dir, q, exe string) error {
 	ccmd := func() map[string]any {
 		return map[string]any{"type": "command", "command": q + " hook codex", "timeout": 30}
 	}
+	sessionEnd := ccmd()
+	sessionEnd["timeout"] = 3
 	err := editJSON(filepath.Join(dir, "hooks.json"), func(s map[string]any) {
 		setHooks(s, map[string][]map[string]any{
 			"UserPromptSubmit": {ccmd()},
 			"PreToolUse":       {ccmd()},
 			"PostToolUse":      {ccmd()},
 			"Stop":             {ccmd()},
-			"SessionEnd":       {ccmd()},
+			"SessionEnd":       {sessionEnd},
 		})
 	})
 	if err != nil {

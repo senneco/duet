@@ -414,6 +414,7 @@ func (cfg Config) hook(args []string, stdout, stderr io.Writer) int {
 	data, _ := io.ReadAll(os.Stdin)
 	var p struct {
 		SessionID string `json:"session_id"`
+		Event     string `json:"hook_event_name"`
 	}
 	if json.Unmarshal(data, &p) != nil || p.SessionID == "" || !cfg.marked(p.SessionID) {
 		return 0
@@ -423,12 +424,31 @@ func (cfg Config) hook(args []string, stdout, stderr io.Writer) int {
 		ag = args[0]
 	}
 	var out agent.HookResp
+	if p.Event == "SessionEnd" {
+		// При выходе не запускаем и не обновляем ядро. Codex даёт всего 3 секунды.
+		cfg.endSession(ag, data)
+		return 0
+	}
 	if err := cfg.call(cfg.reviewClient(), "/api/agent/hook", agent.HookReq{Agent: ag, Payload: data}, &out); err != nil {
 		return 0 // duet недоступен — агенту не мешаем
 	}
 	fmt.Fprint(stdout, out.Stdout)
 	fmt.Fprint(stderr, out.Stderr)
 	return out.Code
+}
+
+func (cfg Config) endSession(ag string, data []byte) {
+	dataInfo, err := os.ReadFile(cfg.infoPath())
+	if err != nil {
+		return
+	}
+	var in info
+	if json.Unmarshal(dataInfo, &in) != nil || in.Port <= 0 {
+		return
+	}
+	var out agent.HookResp
+	// Таймаут покрывает соединение, ожидание сервера и чтение ответа.
+	_ = post(&http.Client{Timeout: 2 * time.Second}, in.Port, "/api/agent/hook", agent.HookReq{Agent: ag, Payload: data}, &out)
 }
 
 func (cfg Config) marked(session string) bool {
