@@ -100,7 +100,7 @@ func TestExternalGitEquivalenceAndRegistration(t *testing.T) {
 		t.Fatal("registration replaced")
 	}
 	builtin := Collect(ctx, Git{}, root, nil)
-	external := Collect(ctx, r, root, nil)
+	external := Collect(ctx, p, root, nil)
 	if !external.Complete() {
 		t.Fatalf("%+v", external)
 	}
@@ -108,16 +108,28 @@ func TestExternalGitEquivalenceAndRegistration(t *testing.T) {
 	if !reflect.DeepEqual(builtin, external) {
 		t.Fatalf("snapshots differ:\n%+v\n%+v", builtin, external)
 	}
-	// Повреждённая регистрация не скрывается за встроенным git.
-	os.WriteFile(filepath.Join(r.dir(), "broken.json"), []byte("{"), 0600)
-	if s := Collect(ctx, r, root, nil); s.Complete() {
-		t.Fatal("bad registry hidden")
+	outside := t.TempDir()
+	checkIsolation := func() {
+		t.Helper()
+		if s := Collect(ctx, r, root, nil); !reflect.DeepEqual(s, builtin) {
+			t.Fatalf("git snapshot changed: %+v", s)
+		}
+		if _, err := r.Detect(ctx, outside); err == nil {
+			t.Fatal("plugin failure hidden outside git")
+		}
 	}
-	os.Remove(filepath.Join(r.dir(), "broken.json"))
-	os.Remove(bin)
-	if s := Collect(ctx, r, root, nil); s.Complete() {
-		t.Fatal("missing executable hidden")
+	broken := filepath.Join(r.dir(), "broken.json")
+	if err := os.WriteFile(broken, []byte("{"), 0600); err != nil {
+		t.Fatal(err)
 	}
+	checkIsolation()
+	if err := os.Remove(broken); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(bin); err != nil {
+		t.Fatal(err)
+	}
+	checkIsolation()
 	if err := r.Remove(p.Name); err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +155,13 @@ esac`)
 		t.Fatal(err)
 	}
 	r.Remove("one")
+	if w, err := r.Detect(context.Background(), root); err != nil || w == nil || w.Provider != "two" {
+		t.Fatal(w, err)
+	}
 	r.Remove("two")
+	if w, err := r.Detect(context.Background(), root); err != nil || w != nil {
+		t.Fatal(w, err)
+	}
 	p := replyPlugin(t, `{"protocol":1,"result":null}`)
 	if w, err := p.Detect(context.Background(), root); err != nil || w != nil {
 		t.Fatal(w, err)

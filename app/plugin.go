@@ -85,7 +85,7 @@ func (cfg Config) plugin(args []string, out io.Writer) error {
 				return fmt.Errorf("plugin check did not produce a complete repository snapshot; see diagnostics")
 			}
 			// Проверяем и выбор зарегистрированного провайдера.
-			w, err := r.Detect(readCtx, s.Workspace.Root)
+			w, err := r.DetectPlugin(readCtx, s.Workspace.Root)
 			if err != nil {
 				return vcs.ReadTimeoutError(readCtx, err)
 			}
