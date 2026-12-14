@@ -1,7 +1,6 @@
 package core
 
 import (
-	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,8 +22,8 @@ func TestExecutablePluginUsesRepositoryRules(t *testing.T) {
 	home := t.TempDir()
 	c, err := Open(home)
 	must(t, err)
-	// Регистрация после запуска ядра применяется при следующем сборе.
-	must(t, (vcs.Registry{Home: home}).Add(context.Background(), vcs.Executable{Name: "example-git", Path: bin}))
+	// Для проверки внешнего процесса выбираем его явно, обходя приоритет git.
+	c.provider = vcs.Executable{Name: "example-git", Path: bin}
 	id := create(t, c, Submission{Path: p, Content: "review", Original: orig("wrong")})
 	_, err = c.PrepareWeb(Session{ID: "s", Cwd: root}, id, []string{p})
 	must(t, err)

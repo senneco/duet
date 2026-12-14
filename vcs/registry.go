@@ -100,6 +100,14 @@ func (r Registry) find(name string) (Provider, error) {
 	return nil, fmt.Errorf("plugin %s is no longer registered", name)
 }
 func (r Registry) Detect(ctx context.Context, dir string) (*Workspace, error) {
+	if w, err := (Git{}).Detect(ctx, dir); err != nil || w != nil {
+		return w, err
+	}
+	return r.DetectPlugin(ctx, dir)
+}
+
+// DetectPlugin проверяет выбор среди внешних плагинов для явного plugin check.
+func (r Registry) DetectPlugin(ctx context.Context, dir string) (*Workspace, error) {
 	ps, err := r.List()
 	if err != nil {
 		return nil, err
@@ -118,10 +126,7 @@ func (r Registry) Detect(ctx context.Context, dir string) (*Workspace, error) {
 		}
 		found = w
 	}
-	if found != nil {
-		return found, nil
-	}
-	return (Git{}).Detect(ctx, dir)
+	return found, nil
 }
 func (r Registry) State(ctx context.Context, w Workspace) (State, error) {
 	p, err := r.find(w.Provider)
