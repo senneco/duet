@@ -73,3 +73,66 @@ func TestBusyAgentPreventsUpdate(t *testing.T) {
 		t.Fatal("busy agent not protected", code)
 	}
 }
+
+func TestUpdateWaitingTabExpiryAndConfirmation(t *testing.T) {
+	e := setup(t)
+	u := &e.srv.updates
+	now := time.Now()
+	u.clients["clean-tab"] = updateClient{last: now.Add(-staleTab), Ready: true}
+	u.clients["draft-tab"] = updateClient{last: now.Add(-staleTab), tabIssue: tabIssue{Reasons: []string{"draft"}}}
+	u.clients["live-tab"] = updateClient{last: now}
+	req := map[string]any{"attempt": "first", "id": "draft-tab", "seen": now.Add(-staleTab).UnixMilli()}
+	call := func(path string, want int) map[string]any {
+		t.Helper()
+		code, v := e.post("/api/update/"+path, req)
+		if code != want {
+			t.Fatalf("%s: %d %v", path, code, v)
+		}
+		return v
+	}
+	call("begin", 200)
+	call("probe", 200)
+	if len(u.issues.Tabs) != 2 || !u.issues.Tabs[0].CanSkip || u.issues.Tabs[1].CanSkip {
+		t.Fatal(u.issues)
+	}
+	call("skip", 200)
+	if call("probe", 200)["ready"] != false {
+		t.Fatal("skipped another tab")
+	}
+	e.post("/api/update/client", map[string]any{"id": "live-tab", "leave": true})
+	if call("probe", 200)["ready"] != true {
+		t.Fatal("stale clean tab blocked")
+	}
+	call("later", 200)
+	if call("probe", 200)["cancelled"] != true {
+		t.Fatal("still waiting")
+	}
+	call("prepare", 409)
+	req["attempt"] = "second"
+	call("begin", 200)
+	if call("probe", 200)["ready"] != false {
+		t.Fatal("confirmation leaked")
+	}
+	call("skip", 200)
+	e.post("/api/update/client", map[string]any{"id": "draft-tab", "ready": false})
+	call("skip", 409)
+	if call("probe", 200)["ready"] != false {
+		t.Fatal("returning tab ignored")
+	}
+}
+
+func TestUpdateWaitingReviews(t *testing.T) {
+	e := setup(t)
+	a := e.review(map[string]string{"a.md": "one"})
+	b := e.review(map[string]string{"b.md": "two"})
+	if err := e.c.AgentStart(a); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.c.SetEditing(b, true); err != nil {
+		t.Fatal(err)
+	}
+	issues := e.c.UpdateBlockers()
+	if len(issues) != 2 || issues[0].Review != a || issues[0].Kind != "agent" || issues[1].Review != b || issues[1].Kind != "editor" {
+		t.Fatal(issues)
+	}
+}

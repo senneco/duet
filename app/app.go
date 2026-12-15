@@ -28,9 +28,10 @@ const DefaultPort = 4848
 // Config — откуда брать данные и как открывать браузер. Переменные окружения нужны для тестов
 // и для тех, кто хочет держать данные в другой папке.
 type Config struct {
-	Home    string // папка данных, DUET_HOME, по умолчанию ~/.duet
-	Port    int    // DUET_PORT, по умолчанию 4848
-	Browser string // программа, которая открывает ссылку (DUET_BROWSER); по умолчанию системная
+	updateAttempt string
+	Home          string // папка данных, DUET_HOME, по умолчанию ~/.duet
+	Port          int    // DUET_PORT, по умолчанию 4848
+	Browser       string // программа, которая открывает ссылку (DUET_BROWSER); по умолчанию системная
 }
 
 func FromEnv() Config {
@@ -279,6 +280,9 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		default:
 			err = errors.New("usage: duet install")
 		}
+	case "--web-update":
+		cfg.updateAttempt = fmt.Sprint(time.Now().UnixNano())
+		err = cfg.update(nil, stdout)
 	case "update":
 		err = cfg.update(args, stdout)
 	case "--update-protocol":

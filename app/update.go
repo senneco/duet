@@ -20,6 +20,7 @@ import (
 )
 
 type updateStatus struct {
+	Installed int64     `json:"installed,omitempty"`
 	Requested bool      `json:"requested,omitempty"`
 	Phase     string    `json:"phase"`
 	Version   string    `json:"version,omitempty"`
@@ -38,7 +39,7 @@ func (cfg Config) updateStatus() updateStatus {
 	if err != nil || json.Unmarshal(data, &s) != nil {
 		return updateStatus{Phase: "idle"}
 	}
-	if s.Phase == "checking" || s.Phase == "downloading" || s.Phase == "building" || s.Phase == "applying" {
+	if s.Phase == "waiting" || s.Phase == "checking" || s.Phase == "downloading" || s.Phase == "building" || s.Phase == "applying" {
 		if unlock, e := fileLock(filepath.Join(cfg.Home, "updates", "worker.lock"), syscall.LOCK_EX|syscall.LOCK_NB); e == nil {
 			unlock()
 			s.Phase = "error"
@@ -79,6 +80,7 @@ func (cfg Config) update(args []string, out io.Writer) (err error) {
 	}
 	defer unlock()
 	state := cfg.updateStatus()
+	state.Installed = 0
 	state.Requested = !check
 	set := func(phase, message string) {
 		state.Phase, state.Message = phase, message
@@ -120,15 +122,53 @@ func (cfg Config) update(args []string, out io.Writer) (err error) {
 			return err
 		}
 	}
-	set("ready", "")
-	if err = cfg.applyUpdate(state.Stage, source, m); err != nil {
+	if cfg.updateAttempt != "" {
+		in, running := cfg.running()
+		if !running {
+			return errors.New("duet server unavailable")
+		}
+		cfg.Port = in.Port
+		if err = cfg.updateRequest(cfg.Port, "begin", map[string]string{"attempt": cfg.updateAttempt}, nil); err != nil {
+			return err
+		}
+	}
+	for {
+		if cfg.updateAttempt != "" {
+			var probe struct{ Ready, Cancelled bool }
+			if err = cfg.updateRequest(cfg.Port, "probe", map[string]string{"attempt": cfg.updateAttempt}, &probe); err != nil {
+				return err
+			}
+			if probe.Cancelled {
+				set("ready", "")
+				return nil
+			}
+			if !probe.Ready {
+				if state.Phase != "waiting" {
+					set("waiting", "")
+				}
+				time.Sleep(time.Second)
+				continue
+			}
+			set("applying", "")
+		} else {
+			set("ready", "")
+		}
+		err = cfg.applyUpdate(state.Stage, source, m)
+		if err == nil {
+			break
+		}
 		var busy *updateDeferred
-		if errors.As(err, &busy) {
+		if !errors.As(err, &busy) {
+			return err
+		}
+		if cfg.updateAttempt == "" {
 			set("ready", busy.Error())
 			return nil
 		}
-		return err
+		set("waiting", "")
+		time.Sleep(time.Second)
 	}
+	state.Installed = time.Now().UnixMilli()
 	state.Stage = ""
 	set("current", "")
 	return nil
@@ -157,7 +197,7 @@ func (cfg Config) startUpdate() error {
 		return err
 	}
 	defer f.Close()
-	cmd := exec.Command(exe, "update")
+	cmd := exec.Command(exe, "--web-update")
 	cmd.Env = append(os.Environ(), "DUET_HOME="+cfg.Home, "DUET_PORT="+fmt.Sprint(cfg.Port))
 	cmd.Stdout, cmd.Stderr = f, f
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
@@ -403,11 +443,14 @@ func (cfg Config) applyUpdate(stage string, source updates.Config, m updates.Man
 	}
 	defer unlock()
 	in, running := cfg.running()
+	if cfg.updateAttempt != "" && (!running || in.Port != cfg.Port) {
+		return errors.New("duet server changed before installation")
+	}
 	if running {
 		var ready struct {
 			Token string `json:"token"`
 		}
-		if err = cfg.updateRequest(in.Port, "prepare", map[string]any{}, &ready); err != nil {
+		if err = cfg.updateRequest(in.Port, "prepare", map[string]any{"attempt": cfg.updateAttempt}, &ready); err != nil {
 			return err
 		}
 		defer func() {

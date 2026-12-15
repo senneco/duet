@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSnapshotRestoresFilesAndSymlinks(t *testing.T) {
@@ -144,5 +145,64 @@ func TestInterruptedUpdateRestoresCompleteInstallation(t *testing.T) {
 	}
 	if _, err = os.Stat(cfg.journalPath()); !os.IsNotExist(err) {
 		t.Fatal("journal retained")
+	}
+}
+
+func TestWebUpdateResumesPreparedRelease(t *testing.T) {
+	e := setup(t)
+	cfg := Config{Home: e.home, Port: e.port}
+	for _, key := range []string{"HOME", "CLAUDE_CONFIG_DIR", "CODEX_HOME"} {
+		t.Setenv(key, filepath.Join(e.home, key))
+	}
+	stage := filepath.Join(e.home, "stage")
+	target := filepath.Join(e.home, "bin")
+	manifest := filepath.Join(stage, "release.json")
+	source := updates.Config{Protocol: 1, Manifest: manifest, Compiler: []string{"go"}, Fetch: []string{"sh", "-c", `cp "$2" "$3"`, "fetch"}, BinDir: target, Version: "old"}
+	release := updates.Manifest{Protocol: 1, DataFormat: 1, Version: "new", Revision: strings.Repeat("a", 40)}
+	for path, value := range map[string]any{
+		manifest: release, filepath.Join(e.home, updates.ConfigFile): source,
+		cfg.updateStatePath(): updateStatus{Phase: "ready", Version: "new", Stage: stage, Checked: time.Now()},
+	} {
+		if err := updates.WriteJSON(path, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := copyExe(bin, filepath.Join(stage, "duet")); err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.startInstalled(bin); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := cfg.running()
+	call := func(path string, data any) {
+		t.Helper()
+		if err := cfg.updateRequest(e.port, path, data, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wait := func(phase string) {
+		t.Helper()
+		deadline := time.Now().Add(12 * time.Second)
+		for time.Now().Before(deadline) {
+			s := cfg.updateStatus()
+			if s.Phase == phase {
+				return
+			}
+			if s.Phase == "error" {
+				t.Fatal(s.Message)
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		log, _ := os.ReadFile(filepath.Join(e.home, "updates", "update.log"))
+		t.Fatalf("waiting for %s: %s", phase, log)
+	}
+	call("client", map[string]any{"id": "draft-tab", "ready": false})
+	call("start", nil)
+	wait("waiting")
+	call("client", map[string]any{"id": "draft-tab", "leave": true})
+	wait("current")
+	after, ok := cfg.running()
+	if !ok || after.PID == before.PID || cfg.updateStatus().Installed == 0 {
+		t.Fatal("server did not switch")
 	}
 }

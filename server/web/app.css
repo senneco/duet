@@ -715,3 +715,15 @@ body.focus #sc [data-blk]:not(.fcur) { opacity: .3 }
 
 .diff-group { width: 100%; text-align: left; margin-top: 6px; border-top: 1px solid var(--line); padding-top: 4px }
 .winbar .repository-diff { color: var(--fg2); white-space: nowrap }
+
+.update-details { margin: auto; width: min(500px, 94vw); max-height: 82vh; padding: 0; border-radius: 12px; border: 1px solid var(--line2); background: var(--bg-pop); color: var(--fg); box-shadow: var(--shadow); font: 14px/1.5 var(--sans); overflow-wrap: anywhere }
+.update-details::backdrop { background: #100e1866; backdrop-filter: blur(3px) }
+.update-details h2 { font: 600 17px/1.4 var(--sans); padding: 18px 22px 14px }
+.update-details section { border-top: 1px solid var(--line); padding: 15px 22px }
+.update-details small { display: block; color: var(--fg2); margin: 3px 0 }
+.update-details a { color: var(--acc-fg); text-decoration: none }
+.update-details a:hover { text-decoration: underline }
+.update-details .risk { color: var(--err); margin-top: 8px }
+.update-details section button { margin: 10px 6px 0 0; border: 1px solid var(--line2) }
+.update-details footer { position: sticky; bottom: 0; text-align: right; background: var(--bg-pop); padding: 12px 22px; border-top: 1px solid var(--line) }
+.update-details .btn, .update-notice .btn { padding: 7px 12px }

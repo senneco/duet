@@ -76,7 +76,11 @@ S.theme = S.look.theme;
 S.lang = S.look.lang;
 const T = () => dict(S.lang);
 const updateUI = updateClient({
-  dirty: () => !!(S.ed || S.edit || S.resp),
+  context: () => ({
+    review: S.review?.id, title: S.review?.title?.slice(0, 200),
+    file: S.path?.split('/').pop()?.slice(0, 200),
+    reasons: [S.ed && 'draft', S.edit && 'editor', S.resp && 'response'].filter(Boolean),
+  }),
   preserve() {
     if (!S.review || !S.path) return;
     const a=anchorOf();

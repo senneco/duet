@@ -10,10 +10,15 @@ import (
 )
 
 type updateClient struct {
+	tabIssue
+	last  time.Time
+	skip  string
 	Ack   string
 	Ready bool
 }
 type updateState struct {
+	attempt string
+	issues  *updateIssues
 	gate    sync.RWMutex
 	mu      sync.Mutex
 	clients map[string]updateClient
@@ -53,6 +58,7 @@ func (s *Server) cancelUpdate(token string) {
 }
 
 func (s *Server) updateRoutes() {
+	s.waitRoutes()
 	s.updates.clients = map[string]updateClient{}
 	s.mux.HandleFunc("GET /api/update/status", func(w http.ResponseWriter, r *http.Request) {
 		if s.UpdateStatus == nil {
@@ -74,7 +80,7 @@ func (s *Server) updateRoutes() {
 	})
 	s.mux.HandleFunc("POST /api/update/client", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
-			ID    string `json:"id"`
+			tabIssue
 			Ack   string `json:"ack"`
 			Ready bool   `json:"ready"`
 			Leave bool   `json:"leave"`
@@ -88,9 +94,9 @@ func (s *Server) updateRoutes() {
 		if b.Leave {
 			delete(s.updates.clients, b.ID)
 		} else {
-			s.updates.clients[b.ID] = updateClient{Ack: b.Ack, Ready: b.Ready}
+			s.updates.clients[b.ID] = updateClient{tabIssue: b.tabIssue, last: time.Now(), Ack: b.Ack, Ready: b.Ready}
 		}
-		writeJSON(w, map[string]string{"token": s.updates.token})
+		writeJSON(w, map[string]any{"token": s.updates.token, "issues": s.updates.issues})
 	})
 	s.mux.HandleFunc("POST /api/update/cancel", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
@@ -104,10 +110,15 @@ func (s *Server) updateRoutes() {
 		writeJSON(w, map[string]bool{"ok": true})
 	})
 	s.mux.HandleFunc("POST /api/update/prepare", func(w http.ResponseWriter, r *http.Request) {
+		var b struct{ Attempt string }
+		if r.ContentLength != 0 && json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&b) != nil {
+			writeErr(w, 400, "bad-request", "Invalid request", nil)
+			return
+		}
 		token := fmt.Sprint(time.Now().UnixNano())
 		s.updates.gate.Lock()
 		s.updates.mu.Lock()
-		if s.updates.token != "" {
+		if s.updates.token != "" || (b.Attempt != "" && b.Attempt != s.updates.attempt) {
 			s.updates.mu.Unlock()
 			s.updates.gate.Unlock()
 			writeErr(w, 409, "update-busy", "Another update is applying", nil)
@@ -118,12 +129,12 @@ func (s *Server) updateRoutes() {
 		s.updates.gate.Unlock()
 		// Если обновляющий процесс исчезнет, работа возобновится сама.
 		time.AfterFunc(30*time.Second, func() { s.cancelUpdate(token) })
-		deadline := time.Now().Add(4 * time.Second)
+		deadline := time.Now().Add(tabTimeout)
 		for {
 			s.updates.mu.Lock()
 			ready := true
 			for _, c := range s.updates.clients {
-				if c.Ack != token || !c.Ready {
+				if !c.ignored(time.Now(), b.Attempt) && (c.Ack != token || !c.Ready) {
 					ready = false
 					break
 				}

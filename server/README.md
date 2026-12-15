@@ -141,6 +141,10 @@ node server/browsertest/repository.mjs /путь/к/playwright-core/index.mjs
 
 API: `GET /api/update/status`, `POST /api/update/start`, `client`, `prepare`, `cancel`.
 Каждая вкладка регистрируется отдельно от общего SSE и подтверждает готовность.
+Для веб-обновлений `begin` и `probe` запускают попытку и проверяют препятствия
+без остановки работы. `later` отменяет ожидание, `skip` подтверждает пропуск
+одной неотвечающей вкладки. Причины приходят в ответе `client` и видны
+в окне «Как исправить» (`js/update-details.js`).
 На время переключения `Core.FreezeForUpdate` держит блокировку состояния.
 При новом `hello` вкладка с черновиком остаётся открытой до явного перехода.
 Подробности и сценарии — `docs/specs/updates.md`.
